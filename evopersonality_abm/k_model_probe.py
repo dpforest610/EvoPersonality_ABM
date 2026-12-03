@@ -30,7 +30,10 @@ noise_rate (a post-hoc action flip) and the two are not set equal. A
 fixed opponent (decision (b)) carries no noise of its own at all.
 """
 
+import csv
+import gzip
 import random
+from pathlib import Path
 from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 from .coupling import INITIAL_STATE, NEUTRAL_PRIOR, Genome, update_internal_state
@@ -93,6 +96,24 @@ def census_genomes(genomes: Sequence[Genome]) -> List[Tuple[GenotypeKey, int, Ge
         ((k, n, representative[k]) for k, n in counts.items()),
         key=lambda item: (-item[1], item[0]),
     )
+
+
+def write_genotype_census(path: Path, census: List[Tuple[GenotypeKey, int, Genome]]) -> None:
+    """Same format as scripts/run_coupling_markov_pilot.py's own
+    write_genotype_census (not imported from there to avoid depending on
+    a script module) -- one row per distinct genotype (as returned by
+    census_genomes), with the full Lindgren table/prehistory bits so a
+    later run can reconstruct every individual's actual strategy (not
+    just its K_self/K_out/memory_depth summary)."""
+    with gzip.open(path, "wt", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["genotype_id", "memory_depth", "frequency", "table", "prehistory", "k_out", "k_self"])
+        for gid, (key, freq, rep) in enumerate(census):
+            w.writerow([
+                gid, rep.table.memory_depth, freq,
+                ",".join(map(str, rep.table.table)), ",".join(map(str, rep.table.prehistory)),
+                repr(rep.k_out), repr(rep.k_self),
+            ])
 
 
 def make_fixed_opponent_strategy(name: str, rng: random.Random) -> Callable[[List[str], List[str]], str]:

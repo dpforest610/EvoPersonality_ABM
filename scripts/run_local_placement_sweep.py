@@ -49,6 +49,7 @@ from typing import List, Optional, Tuple
 REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT))
 
+from evopersonality_abm.k_model_probe import census_genomes, write_genotype_census
 from evopersonality_abm.spatial import run_coupled_evolution_opponent_count
 
 OUT_ROOT = Path("scripts/output/local_placement_sweep")
@@ -85,6 +86,10 @@ def individual_path_for(out_root, k, seed):
 
 def checkpoint_path_for(out_root, k, seed):
     return out_root / f"k{k}" / f"seed_{seed}_checkpoint.pkl"
+
+
+def final_census_path_for(out_root, k, seed):
+    return out_root / f"k{k}" / f"seed_{seed}_final_census.csv.gz"
 
 
 def lock_path_for(out_root: Path) -> Path:
@@ -162,7 +167,7 @@ def allow_sleep_windows() -> None:
         ctypes.windll.kernel32.SetThreadExecutionState(_ES_CONTINUOUS)
 
 
-def run_one_seed_chunked(k: int, seed: int, generations: int, chunk_size: int, out_root_str: str, placement: str = "local"):
+def run_one_seed_chunked(k: int, seed: int, generations: int, chunk_size: int, out_root_str: str, placement: str = "local", export_final_census: bool = False):
     out_root = Path(out_root_str)
     ckpt_path = checkpoint_path_for(out_root, k, seed)
 
@@ -234,6 +239,11 @@ def run_one_seed_chunked(k: int, seed: int, generations: int, chunk_size: int, o
                 },
                 f,
             )
+
+    if export_final_census:
+        census_path = final_census_path_for(Path(out_root_str), k, seed)
+        census_path.parent.mkdir(parents=True, exist_ok=True)
+        write_genotype_census(census_path, census_genomes(genomes))
 
     elapsed = time.time() - t0
     return k, seed, agg_rows, individual_rows, elapsed, n_chunks_this_call
@@ -412,6 +422,12 @@ def parse_args():
                    help="local is the real experiment; shuffle re-runs the original precision "
                         "sweep's shuffle condition with the new context/cooperation "
                         "instrumentation, writing to a separate directory (see module docstring)")
+    p.add_argument("--export-final-census", action="store_true",
+                   help="write seed_{seed}_final_census.csv.gz (genotype_id, memory_depth, "
+                        "frequency, table, prehistory, k_out, k_self -- one row per distinct "
+                        "final-generation genotype, same format as "
+                        "run_coupling_markov_pilot.py's probe census) once a seed reaches "
+                        "--generations, before its checkpoint is deleted")
     return p.parse_args()
 
 
@@ -451,10 +467,13 @@ def main():
         for k in k_values:
             (out_root / f"k{k}").mkdir(parents=True, exist_ok=True)
 
-        pending = [
-            (k, s) for k, s in units
-            if not (agg_path_for(out_root, k, s).exists() and individual_path_for(out_root, k, s).exists())
-        ]
+        def is_done(k, s):
+            done = agg_path_for(out_root, k, s).exists() and individual_path_for(out_root, k, s).exists()
+            if args.export_final_census:
+                done = done and final_census_path_for(out_root, k, s).exists()
+            return done
+
+        pending = [(k, s) for k, s in units if not is_done(k, s)]
         already_done = len(units) - len(pending)
         n_with_checkpoint = sum(1 for k, s in pending if checkpoint_path_for(out_root, k, s).exists())
         print(f"{already_done}/{len(units)} (k,seed) units already fully done", flush=True)
@@ -474,7 +493,7 @@ def main():
         last_status_push = time.time()
         with ProcessPoolExecutor(max_workers=args.workers) as executor:
             futures = {
-                executor.submit(run_one_seed_chunked, k, seed, generations, chunk_size, str(out_root), args.placement): (k, seed)
+                executor.submit(run_one_seed_chunked, k, seed, generations, chunk_size, str(out_root), args.placement, args.export_final_census): (k, seed)
                 for k, seed in pending
             }
             while futures:
