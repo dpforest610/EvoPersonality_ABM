@@ -78,6 +78,65 @@ def test_classify_census_and_build_type_pools_and_composition():
     assert comp["K_Dismissing"] == 0.0
 
 
+def test_widest_path_or_zero_returns_zero_when_both_nodes_present_but_disconnected():
+    # 底底底 and 和和和 both appear as nodes, but share no edge at any threshold
+    # (no co-occurring participant links them): genuinely zero, not undefined.
+    edges = {("底底底", "底底搾"): 1.0, ("和和搾", "和和和"): 1.0}
+    assert mod.widest_path_or_zero(edges) == 0.0
+
+
+def test_widest_path_or_zero_returns_none_when_a_node_never_appears():
+    # 和和和 never appears anywhere in this draw's sample -- genuinely
+    # undefined (insufficient data), not evidence of zero recovery.
+    edges = {("底底底", "底底搾"): 1.0}
+    assert mod.widest_path_or_zero(edges) is None
+
+
+def test_widest_path_or_zero_matches_widest_path_threshold_when_reachable():
+    edges = {("底底底", "底底和"): 1.0, ("底底和", "和和和"): 1.0}
+    assert mod.widest_path_or_zero(edges) == mod.widest_path_threshold(edges)
+    assert mod.widest_path_or_zero(edges) == 1.0
+
+
+def test_one_bootstrap_draw_j_star_accepts_draws_per_bootstrap_gt_1(tmp_path):
+    local_dir = tmp_path / "local_k8"
+    make_condition_data(local_dir, n_seeds=5, pop=15, seed_offset=0)
+    census_by_seed, series_by_seed = mod.load_condition(local_dir, list(range(5)), 20)
+    tko, tks = mod.pooled_median_threshold(census_by_seed)
+    gid_to_type = mod.classify_census(census_by_seed, tko, tks)
+    pools = mod.build_type_pools(census_by_seed, gid_to_type, "全体")
+    vocab = mod.load_vocab("TFT")
+    rng = random.Random(0)
+    # single-draw and averaged (draws_per_bootstrap=5) should both run without error
+    # and return either None or a float in [0, 1]
+    r1 = mod.one_bootstrap_draw_j_star(pools, series_by_seed, "TFT", vocab, 46, list(range(5)), rng, draws_per_bootstrap=1)
+    r5 = mod.one_bootstrap_draw_j_star(pools, series_by_seed, "TFT", vocab, 46, list(range(5)), rng, draws_per_bootstrap=5)
+    for r in (r1, r5):
+        assert r is None or 0.0 <= r <= 1.0
+
+
+def test_compute_one_combo_reports_undefined_rate(tmp_path):
+    local_dir = tmp_path / "local_k8"
+    shuffle_dir = tmp_path / "shuffle_k8"
+    make_condition_data(local_dir, n_seeds=5, pop=15, seed_offset=0)
+    make_condition_data(shuffle_dir, n_seeds=5, pop=15, seed_offset=0)
+    census_1, series_1 = mod.load_condition(shuffle_dir, list(range(5)), 20)
+    census_2, series_2 = mod.load_condition(local_dir, list(range(5)), 20)
+    tko1, tks1 = mod.pooled_median_threshold(census_1)
+    tko2, tks2 = mod.pooled_median_threshold(census_2)
+    gid_to_type_1 = mod.classify_census(census_1, tko1, tks1)
+    gid_to_type_2 = mod.classify_census(census_2, tko2, tks2)
+    pools_1 = mod.build_type_pools(census_1, gid_to_type_1, "全体")
+    pools_2 = mod.build_type_pools(census_2, gid_to_type_2, "全体")
+
+    args = ("全体", "a", "TFT", 46, pools_1, series_1, list(range(5)), pools_2, series_2, list(range(5)),
+            3, 20, "test_master", True, 1)
+    grouping, method, opp, j1, j2, diffs, undefined_rate = mod.compute_one_combo(args)
+    assert grouping == "全体" and method == "a" and opp == "TFT"
+    assert 0.0 <= undefined_rate <= 1.0
+    assert undefined_rate == 1 - len(diffs) / 20
+
+
 def test_end_to_end_main_runs_and_writes_all_outputs(tmp_path):
     local_dir = tmp_path / "local_k8"
     shuffle_dir = tmp_path / "shuffle_k8"

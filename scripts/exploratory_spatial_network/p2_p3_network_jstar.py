@@ -161,6 +161,28 @@ def build_edges_for_series(series_list: List[str], vocab) -> Dict[Tuple[str, str
     return edges
 
 
+def widest_path_or_zero(edges: Dict[Tuple[str, str], float], start: str = "底底底", goal: str = "和和和") -> Optional[float]:
+    """Like markov_recovery.widest_path_threshold, but distinguishes two
+    reasons a widest path can fail to exist, which that function conflates
+    into a single None:
+      - start/goal BOTH present as nodes, but no threshold ever connects
+        them (even using every edge, i.e. the lowest threshold) -- a
+        genuine "never recovers" network. Returns 0.0 (the natural floor:
+        j* is a Jaccard threshold in [0, 1], so "unreachable at any
+        strength" is below every attainable value).
+      - start or goal is ABSENT from this draw's small virtual-group
+        sample entirely (nobody in it ever visited that 3-move state) --
+        not evidence the type-grouping can't recover, just that this
+        particular draw didn't happen to sample it. Returns None
+        (genuinely undefined; callers should drop it, not treat it as 0 --
+        see docs/exploratory_spatial_network/P2_P3_N_BOOT_NOTE.md)."""
+    nodes = {x for e in edges for x in e}
+    if start not in nodes or goal not in nodes:
+        return None
+    t = widest_path_threshold(edges, start=start, goal=goal)
+    return t if t is not None else 0.0
+
+
 def average_edges(identities_draws: List[List[Tuple[int, int]]], series_by_seed_opponent, opponent: str, vocab, rng: random.Random) -> Dict[Tuple[str, str], float]:
     sums: Dict[Tuple[str, str], float] = defaultdict(float)
     n = len(identities_draws)
@@ -179,18 +201,30 @@ def point_estimate_j_star(pools: Dict[int, SeedPool], series_by_seed_opponent, o
         return None
     draws = [draw_cross_lineage_identities(pools, gs, rng) for _ in range(n_draws)]
     edges = average_edges(draws, series_by_seed_opponent, opponent, vocab, rng)
-    return widest_path_threshold(edges, start="底底底", goal="和和和")
+    return widest_path_or_zero(edges)
 
 
 def one_bootstrap_draw_j_star(pools: Dict[int, SeedPool], series_by_seed_opponent, opponent: str, vocab,
-                               target: int, resampled_seeds: List[int], rng: random.Random) -> Optional[float]:
+                               target: int, resampled_seeds: List[int], rng: random.Random,
+                               draws_per_bootstrap: int = 1) -> Optional[float]:
+    """draws_per_bootstrap=1 (pre-registered): one cross-lineage draw per
+    bootstrap iteration. draws_per_bootstrap>1 (sensitivity analysis,
+    deviation from pre-registration -- see docs/exploratory_spatial_network/
+    P2_P3_N_BOOT_NOTE.md): averages that many draws' edges within this one
+    bootstrap iteration, same as the point estimate's own averaging, to
+    separate within-iteration draw noise from seed-to-seed variation."""
     resampled_with_type = [s for s in resampled_seeds if pools.get(s, ({}, {}))[0]]
     gs = effective_group_size(target, len(resampled_with_type))
     if gs < MIN_GROUP:
         return None
-    identities = draw_cross_lineage_identities_from_resampled_seeds(pools, resampled_with_type, gs, rng)
-    edges = build_edges_for_series(lookup_series(identities, series_by_seed_opponent, opponent, rng), vocab)
-    return widest_path_threshold(edges, start="底底底", goal="和和和")
+    if draws_per_bootstrap <= 1:
+        identities = draw_cross_lineage_identities_from_resampled_seeds(pools, resampled_with_type, gs, rng)
+        edges = build_edges_for_series(lookup_series(identities, series_by_seed_opponent, opponent, rng), vocab)
+    else:
+        draws = [draw_cross_lineage_identities_from_resampled_seeds(pools, resampled_with_type, gs, rng)
+                 for _ in range(draws_per_bootstrap)]
+        edges = average_edges(draws, series_by_seed_opponent, opponent, vocab, rng)
+    return widest_path_or_zero(edges)
 
 
 def bootstrap_percentile_ci(values: List[float], lo_q=0.025, hi_q=0.975) -> Tuple[float, float]:
@@ -208,7 +242,7 @@ def compute_one_combo(args):
     (grouping, method_label, opponent, target,
      pools_1, series_1, seeds_1,
      pools_2, series_2, seeds_2,
-     n_draws, n_bootstrap, master_seed, paired) = args
+     n_draws, n_bootstrap, master_seed, paired, draws_per_bootstrap) = args
     vocab = load_vocab(VOCAB_NAME[opponent])
     rng = random.Random(f"{master_seed}_{grouping}_{method_label}_{opponent}_point")
     j1 = point_estimate_j_star(pools_1, series_1, opponent, vocab, target, n_draws, rng)
@@ -219,17 +253,18 @@ def compute_one_combo(args):
         rng_i = random.Random(f"{master_seed}_{grouping}_{method_label}_{opponent}_boot_{i}")
         if paired:
             resampled = [rng_i.choice(seeds_1) for _ in seeds_1]  # seeds_1 == seeds_2 (same numbers)
-            r1 = one_bootstrap_draw_j_star(pools_1, series_1, opponent, vocab, target, resampled, rng_i)
-            r2 = one_bootstrap_draw_j_star(pools_2, series_2, opponent, vocab, target, resampled, rng_i)
+            r1 = one_bootstrap_draw_j_star(pools_1, series_1, opponent, vocab, target, resampled, rng_i, draws_per_bootstrap)
+            r2 = one_bootstrap_draw_j_star(pools_2, series_2, opponent, vocab, target, resampled, rng_i, draws_per_bootstrap)
         else:
             resampled_1 = [rng_i.choice(seeds_1) for _ in seeds_1]
             resampled_2 = [rng_i.choice(seeds_2) for _ in seeds_2]
-            r1 = one_bootstrap_draw_j_star(pools_1, series_1, opponent, vocab, target, resampled_1, rng_i)
-            r2 = one_bootstrap_draw_j_star(pools_2, series_2, opponent, vocab, target, resampled_2, rng_i)
+            r1 = one_bootstrap_draw_j_star(pools_1, series_1, opponent, vocab, target, resampled_1, rng_i, draws_per_bootstrap)
+            r2 = one_bootstrap_draw_j_star(pools_2, series_2, opponent, vocab, target, resampled_2, rng_i, draws_per_bootstrap)
         if r1 is not None and r2 is not None:
             diffs.append(r2 - r1)
 
-    return grouping, method_label, opponent, j1, j2, diffs
+    undefined_rate = 1 - (len(diffs) / n_bootstrap if n_bootstrap else 0)
+    return grouping, method_label, opponent, j1, j2, diffs, undefined_rate
 
 
 def main():
@@ -244,6 +279,13 @@ def main():
     ap.add_argument("--age", type=int, default=5000)
     ap.add_argument("--n-draws", type=int, default=100)
     ap.add_argument("--n-bootstrap-seed", type=int, default=2000)
+    ap.add_argument("--draws-per-bootstrap", type=int, default=1,
+                     help="1 (default, pre-registered): one cross-lineage draw per bootstrap iteration. "
+                          ">1 is a sensitivity analysis (deviation from pre-registration) that averages "
+                          "that many draws' edges within each bootstrap iteration -- use with --out-suffix "
+                          "so it doesn't overwrite the main results.")
+    ap.add_argument("--out-suffix", type=str, default="",
+                     help='appended to output filenames, e.g. "_sensitivity20" for the draws-per-bootstrap>1 run')
     ap.add_argument("--master-seed", type=str, default="spatial_network_p2_p3_v1")
     ap.add_argument("--workers", type=int, default=4)
     ap.add_argument("--out-dir", default="docs/exploratory_spatial_network")
@@ -319,7 +361,7 @@ def main():
                         grouping, method, opp, target,
                         pools[(condition_1, method, grouping)], (c_series if condition_1 == "C" else b_series if condition_1 == "B" else prod_a_series), seeds_1,
                         pools[(condition_2, method, grouping)], (c_series if condition_2 == "C" else b_series if condition_2 == "B" else prod_a_series), seeds_2,
-                        a.n_draws, a.n_bootstrap_seed, a.master_seed, paired,
+                        a.n_draws, a.n_bootstrap_seed, a.master_seed, paired, a.draws_per_bootstrap,
                     ))
         results = []
         with ProcessPoolExecutor(max_workers=a.workers) as ex:
@@ -329,12 +371,13 @@ def main():
                 print(f"{out_csv_name}: {n_done}/{len(jobs)} combos done, {time.time()-t0:.0f}s", flush=True)
 
         rows, judgments = [], {}
-        for grouping, method, opp, j1, j2, diffs in results:
+        for grouping, method, opp, j1, j2, diffs, undefined_rate in results:
             opp_label = "RAN" if opp == "Random" else "GRA" if opp == "Gradual" else opp
             if j1 is None or j2 is None or not diffs:
                 rows.append({"grouping": grouping, "method": method, "opponent": opp_label,
                              f"{condition_1}_j_star": j1, f"{condition_2}_j_star": j2,
-                             diff_label: None, "ci_lo": None, "ci_hi": None, "n_boot": len(diffs)})
+                             diff_label: None, "ci_lo": None, "ci_hi": None, "n_boot": len(diffs),
+                             "undefined_rate": round(undefined_rate, 4)})
                 continue
             diff_mean = j2 - j1
             ci_lo, ci_hi = bootstrap_percentile_ci(diffs)
@@ -342,14 +385,14 @@ def main():
                 "grouping": grouping, "method": method, "opponent": opp_label,
                 f"{condition_1}_j_star": round(j1, 4), f"{condition_2}_j_star": round(j2, 4),
                 diff_label: round(diff_mean, 4), "ci_lo": round(ci_lo, 4), "ci_hi": round(ci_hi, 4),
-                "n_boot": len(diffs),
+                "n_boot": len(diffs), "undefined_rate": round(undefined_rate, 4),
             })
             if opp_label in JUDGED_OPPONENTS:
                 judgments[(grouping, method)] = {
                     "diff": diff_mean, "ci_lo": ci_lo, "ci_hi": ci_hi,
                 }
 
-        fieldnames = ["grouping", "method", "opponent", f"{condition_1}_j_star", f"{condition_2}_j_star", diff_label, "ci_lo", "ci_hi", "n_boot"]
+        fieldnames = ["grouping", "method", "opponent", f"{condition_1}_j_star", f"{condition_2}_j_star", diff_label, "ci_lo", "ci_hi", "n_boot", "undefined_rate"]
         with open(out_dir / out_csv_name, "w", newline="") as f:
             w = csv.DictWriter(f, fieldnames=fieldnames)
             w.writeheader()
@@ -359,11 +402,16 @@ def main():
         print("wrote", out_dir / out_csv_name, out_dir / out_json_name, flush=True)
         return judgments
 
+    suffix = a.out_suffix
+    if a.draws_per_bootstrap > 1:
+        print(f"*** SENSITIVITY ANALYSIS (deviation from pre-registration): "
+              f"draws_per_bootstrap={a.draws_per_bootstrap} ***", flush=True)
+
     print("=== P2: C (local) vs B (shuffle) ===", flush=True)
-    run_pair("B", "C", bc_seeds, bc_seeds, True, "p2_j_star_bc.csv", "p2_judgment.json", "diff_c_minus_b")
+    run_pair("B", "C", bc_seeds, bc_seeds, True, f"p2_j_star_bc{suffix}.csv", f"p2_judgment{suffix}.json", "diff_c_minus_b")
 
     print("=== P3: B (shuffle) vs A (round-robin) ===", flush=True)
-    run_pair("A", "B", a_seeds, bc_seeds, False, "p3_j_star_b_vs_a.csv", "p3_judgment.json", "diff_b_minus_a")
+    run_pair("A", "B", a_seeds, bc_seeds, False, f"p3_j_star_b_vs_a{suffix}.csv", f"p3_judgment{suffix}.json", "diff_b_minus_a")
 
     print(f"all done, total elapsed={time.time()-t0:.0f}s", flush=True)
 
