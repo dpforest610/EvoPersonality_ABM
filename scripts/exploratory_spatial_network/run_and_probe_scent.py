@@ -130,13 +130,18 @@ def verify_seed(label: str, seed: int, chunk_stats) -> Tuple[bool, List[str]]:
     return len(mismatches) == 0, mismatches
 
 
-def run_and_probe_one_seed(label: str, seed: int, consider_move_prob, generations: int) -> Tuple[int, bool, List[str], float]:
+def run_and_probe_one_seed(label: str, seed: int, consider_move_prob, generations: int, tau: float) -> Tuple[int, bool, List[str], float]:
     t0 = time.time()
+    model_params = dict(rsss.PARAMS)
+    model_params["tau"] = tau  # PARAMS["tau"] is only a CLI default (1.0); every real M2/M2-low
+    # run overrides it via --tau 0.033333 (see run_scent_spatial_sweep_n1000.py's own usage
+    # docstring and this condition's committed run_metadata.json) -- must be passed explicitly
+    # here too, or the replay silently uses the wrong scent-field decay and never reproduces.
     chunk_stats, genomes, _cells, _rng_state, _rng_spatial_state, _parent_of = run_coupled_evolution_scent(
         seed=seed, generations=generations, start_generation=0,
         movement="scent", p_move=None, consider_move_prob=consider_move_prob,
         return_state=True, track_parent_state=True,
-        **rsss.PARAMS,
+        **model_params,
     )
 
     ok, mismatches = verify_seed(label, seed, chunk_stats)
@@ -164,6 +169,10 @@ def main():
     ap.add_argument("--label", choices=["scent", "scent_low"], required=True, help="scent=M2, scent_low=M2-low")
     ap.add_argument("--consider-move-prob", type=float, default=None,
                      help="M2-low's q (0.1 in the committed production run); omit for M2")
+    ap.add_argument("--tau", type=float, default=0.033333,
+                     help="scent-field decay; the committed M2/M2-low production run used "
+                          "0.033333 via an explicit --tau override (run_scent_spatial_sweep_n1000.py's "
+                          "own PARAMS default is 1.0, which does NOT match and will fail verification)")
     ap.add_argument("--seeds", type=str, required=True, help='e.g. "0,1" or "0-29"')
     ap.add_argument("--generations", type=int, default=5000)
     ap.add_argument("--workers", type=int, default=4)
@@ -186,7 +195,7 @@ def main():
     failures = []
     with ProcessPoolExecutor(max_workers=a.workers) as ex:
         futures = {
-            ex.submit(run_and_probe_one_seed, a.label, seed, a.consider_move_prob, a.generations): seed
+            ex.submit(run_and_probe_one_seed, a.label, seed, a.consider_move_prob, a.generations, a.tau): seed
             for seed in pending
         }
         for fut in as_completed(futures):

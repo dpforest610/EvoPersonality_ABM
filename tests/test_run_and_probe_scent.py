@@ -93,7 +93,7 @@ def test_run_and_probe_one_seed_end_to_end_writes_census_and_moves(tmp_path, mon
     monkeypatch.setattr(mod, "PROBE_ROUNDS", 5)
     monkeypatch.setattr(mod, "FREE_ROUNDS", 3)
 
-    got_seed, ok, mismatches, elapsed = mod.run_and_probe_one_seed(label, seed, 0.1, generations)
+    got_seed, ok, mismatches, elapsed = mod.run_and_probe_one_seed(label, seed, 0.1, generations, TINY_PARAMS["tau"])
     assert got_seed == seed
     assert ok, mismatches
 
@@ -130,7 +130,41 @@ def test_run_and_probe_one_seed_skips_probing_on_mismatch(tmp_path, monkeypatch)
     monkeypatch.setattr(mod, "final_out_dir_for", lambda label: final_out_dir)
     monkeypatch.setattr(mod.rsss, "PARAMS", TINY_PARAMS)
 
-    got_seed, ok, mismatches, elapsed = mod.run_and_probe_one_seed(label, seed, None, generations)
+    got_seed, ok, mismatches, elapsed = mod.run_and_probe_one_seed(label, seed, None, generations, TINY_PARAMS["tau"])
     assert not ok
     assert any("agent=0 k_out" in m for m in mismatches)
     assert not final_out_dir.exists()
+
+
+def test_run_and_probe_one_seed_detects_mismatch_from_wrong_tau(tmp_path, monkeypatch):
+    """Regression test for the actual condition-D bug (2026-12-04): the
+    replay must use the SAME tau as the original run, not
+    run_scent_spatial_sweep_n1000.PARAMS["tau"]'s own CLI default (1.0,
+    which every real M2/M2-low run overrides via --tau 0.033333).
+    Replaying with the wrong tau must be caught as a MISMATCH, not
+    silently accepted."""
+    seed, generations, label = 0, 15, "scent"
+    reference_params = dict(TINY_PARAMS, tau=0.2)
+    chunk_stats, genomes, *_ = run_coupled_evolution_scent(
+        seed=seed, generations=generations, start_generation=0,
+        movement="scent", p_move=None, consider_move_prob=None,
+        return_state=True, **reference_params,
+    )
+    last = chunk_stats[-1]
+    fake_log_root = tmp_path / "existing"
+    log_path = fake_log_root / f"seed_{seed}_individual_log.csv.gz"
+    write_fake_individual_log_gz(log_path, last.generation, last)
+
+    final_out_dir = tmp_path / "final"
+    monkeypatch.setattr(mod, "existing_log_root_for", lambda label: fake_log_root)
+    monkeypatch.setattr(mod, "final_out_dir_for", lambda label: final_out_dir)
+    monkeypatch.setattr(mod.rsss, "PARAMS", TINY_PARAMS)  # tau=1.0 (the wrong default)
+
+    got_seed, ok, mismatches, elapsed = mod.run_and_probe_one_seed(label, seed, None, generations, tau=1.0)
+    assert not ok
+    assert mismatches
+    assert not final_out_dir.exists()
+
+    # using the correct tau (0.2, matching the reference run) must verify cleanly
+    got_seed, ok, mismatches, elapsed = mod.run_and_probe_one_seed(label, seed, None, generations, tau=0.2)
+    assert ok, mismatches
