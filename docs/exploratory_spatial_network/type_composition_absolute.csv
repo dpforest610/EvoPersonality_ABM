@@ -1,0 +1,9 @@
+condition,type,fraction
+C,K_Secure,0.1272
+C,K_Dismissing,0.4244
+C,K_Preoccupied,0.1332
+C,K_Fearful,0.3152
+B,K_Secure,0.2564
+B,K_Dismissing,0.2304
+B,K_Preoccupied,0.2718
+B,K_Fearful,0.2414

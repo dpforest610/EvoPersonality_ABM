@@ -1,0 +1,20 @@
+{
+  "per_metric": {
+    "alt_count": {
+      "diff_c_minus_b": -3.730406666666667,
+      "ci_lo": -5.076780000000001,
+      "ci_hi": -2.515966666666667,
+      "hit": true,
+      "per_metric_judgment": "当たり"
+    },
+    "retaliation": {
+      "diff_c_minus_b": -0.364468763023868,
+      "ci_lo": -0.4332365531740986,
+      "ci_hi": -0.29163689307916857,
+      "hit": true,
+      "per_metric_judgment": "当たり"
+    }
+  },
+  "overall": "当たり",
+  "n_hits": 2
+}
