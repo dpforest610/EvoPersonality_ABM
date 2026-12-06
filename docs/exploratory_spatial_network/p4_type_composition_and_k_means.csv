@@ -1,0 +1,13 @@
+condition,type,fraction
+M2,K_Secure,0.3362
+M2,K_Dismissing,0.3225
+M2,K_Preoccupied,0.1808
+M2,K_Fearful,0.1604
+M2-low,K_Secure,0.2736
+M2-low,K_Dismissing,0.3548
+M2-low,K_Preoccupied,0.1577
+M2-low,K_Fearful,0.2140
+,,
+condition,mean_k_out,mean_k_self
+M2,0.5344,0.7238
+M2-low,0.4820,0.7058
