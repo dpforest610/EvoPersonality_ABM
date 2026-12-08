@@ -33,6 +33,29 @@
   網が時点ごとに変化する様子を見られる): [k_model_network_viewer.html](https://htmlpreview.github.io/?https://github.com/dpforest610/EvoPersonality_ABM/blob/main/scripts/output/figures/k_model_network_viewer.html)
   <!-- このリンクはリポジトリがPublicになってから有効になります(htmlpreview.github.ioはPublicリポジトリのみ表示可能)。 -->
 
+## 空間モデル(第二章・第三章)と3手の網での比較
+
+結合強度Kの進化が空間構造(誰と対戦するか)にどう依存するかを、総当たり
+(第一章)・環構造(第二章、シャッフル/局所配置)・2次元の匂い場での移動
+(第三章、N=1000、M2/M2-low)の4条件で比較した追加分析です。指標は
+HBES2026後半の発表で使った「3手の網」(和・惨・搾・底の3手遷移から作る
+Jaccard網)と、交代・報復・回復の強さ(j*、底底底→和和和のwidest path)。
+
+- 事前登録・逸脱の記録:
+  - `docs/PREREGISTRATION_local_placement.md`(環構造、第二章)
+  - `docs/PREREGISTRATION_scent_model.md`・`docs/PREREGISTRATION_scent_model_N1000.md`
+    (匂い場での移動、第三章)
+  - `docs/DEVIATION_isolated_agents.md`・`docs/DEVIATION_k_model_group_size.md`
+  - `docs/SPATIAL_NETWORK_PREDICTIONS.md`(3手の網での比較に特化した予測・
+    判定基準、結果を見る前の確定版)
+- 結果: `docs/SPATIAL_NETWORK_RESULTS.md`(P1〜P4の判定と、結果を見た後の
+  注記)
+- 解析スクリプト・テスト: `scripts/exploratory_spatial_network/`
+- 条件ごとの網データ(ビューア用、記憶の深さをまとめ条件を軸にしたもの):
+  `docs/exploratory_spatial_network/viewer/`
+- データ・コードのアーカイブ(Zenodo DOI、空間版): 10.5281/zenodo.TODO
+  <!-- TODO: 登録後に正式な番号に差し替え -->
+
 ## 再現方法
 
 ### 必要環境
