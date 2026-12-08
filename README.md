@@ -53,8 +53,10 @@ Jaccard網)と、交代・報復・回復の強さ(j*、底底底→和和和の
 - 解析スクリプト・テスト: `scripts/exploratory_spatial_network/`
 - 条件ごとの網データ(ビューア用、記憶の深さをまとめ条件を軸にしたもの):
   `docs/exploratory_spatial_network/viewer/`
-- データ・コードのアーカイブ(Zenodo DOI、空間版): 10.5281/zenodo.TODO
-  <!-- TODO: 登録後に正式な番号に差し替え -->
+- 事前登録・決定記録のアーカイブ(Zenodo DOI、空間モデル・8文書):
+  [10.5281/zenodo.24968523](https://doi.org/10.5281/zenodo.24968523)
+  (非空間版の事前登録[10.5281/zenodo.24271141](https://doi.org/10.5281/zenodo.24271141)
+  の続き)
 
 ## 再現方法
 
