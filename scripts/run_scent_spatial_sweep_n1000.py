@@ -108,8 +108,24 @@ def machine_tag() -> str:
     return re.sub(r"[^A-Za-z0-9_.-]+", "-", raw).strip("-") or "unknown-machine"
 
 
-def out_root_for(movement: str, suffix: str = "") -> Path:
-    return EXPERIMENT_ROOT / (movement + suffix) / machine_tag()
+def out_root_for(movement: str, suffix: str = "", experiment_root: Path = EXPERIMENT_ROOT) -> Path:
+    return experiment_root / (movement + suffix) / machine_tag()
+
+
+def resolve_experiment_root(out_root_arg: Optional[str]) -> Path:
+    """--out-root, validated: must not resolve to the production
+    EXPERIMENT_ROOT, so a recording/presentation run (which passes
+    --out-root to a directory outside the production tree) can never be
+    pointed at production and overwrite a seed's files."""
+    if not out_root_arg:
+        return EXPERIMENT_ROOT
+    experiment_root = Path(out_root_arg)
+    if experiment_root.resolve() == EXPERIMENT_ROOT.resolve():
+        raise ValueError(
+            f"--out-root {experiment_root} is the production root ({EXPERIMENT_ROOT}); "
+            "pass a different directory so recording runs can never overwrite production seed files"
+        )
+    return experiment_root
 
 
 def agg_path_for(out_root, seed):
@@ -324,10 +340,15 @@ def write_summary_csv(path: Path, summary: dict) -> None:
 
 
 def parse_gen_range(spec: Optional[str]) -> Optional[set]:
+    """'lo-hi' (inclusive), or several such ranges separated by commas
+    (e.g. '0-19,4980-4999') -- the union of all of them."""
     if not spec:
         return None
-    lo, hi = spec.split("-")
-    return set(range(int(lo), int(hi) + 1))
+    out: set = set()
+    for part in spec.split(","):
+        lo, hi = part.split("-")
+        out |= set(range(int(lo), int(hi) + 1))
+    return out
 
 
 def _atomic_pickle_dump(path: Path, obj) -> None:
@@ -354,7 +375,15 @@ def run_one_seed_chunked(
     record_phases_seed: Optional[int], record_phases_gens: Optional[set],
     consider_move_prob: Optional[float] = None,
     export_final_census: bool = False,
+    individual_log_interval: int = LOG_INTERVAL,
 ):
+    """individual_log_interval: write a full-population row to the
+    individual log every this many generations (default LOG_INTERVAL=100,
+    matching production). Pass 1 for a dense, every-generation log (e.g.
+    for a presentation recording run) -- this is independent of
+    STEADY_STATE_MIN_GEN snapshot collection for compute_seed_summary,
+    which always stays on the fixed LOG_INTERVAL cadence regardless, so a
+    denser individual log never changes seed_summary.csv."""
     out_root = Path(out_root_str)
     ckpt_path = checkpoint_path_for(out_root, seed)
 
@@ -425,18 +454,21 @@ def run_one_seed_chunked(
                     s.mean_opponent_count, s.max_opponent_count, s.scent_index_mean,
                 )
             )
-            if s.generation % LOG_INTERVAL == 0:
+            if s.generation % individual_log_interval == 0:
                 for i in range(len(s.k_out)):
                     pos_x, pos_y = s.positions[i]
                     individual_rows.append(
                         (s.generation, i, s.k_out[i], s.k_self[i], s.memory_depths[i], s.payoffs[i],
                          s.opponent_mean_k_self[i], s.opponent_mean_k_out[i], pos_x, pos_y)
                     )
-                if s.generation >= STEADY_STATE_MIN_GEN:
-                    snapshots_by_gen[s.generation] = {
-                        "k_out": list(s.k_out), "k_self": list(s.k_self), "payoff": list(s.payoffs),
-                        "opp_k_self": list(s.opponent_mean_k_self), "opp_k_out": list(s.opponent_mean_k_out),
-                    }
+            # unaffected by individual_log_interval: seed_summary's
+            # steady-state snapshots always stay on the standard
+            # LOG_INTERVAL cadence, whatever the individual log's density.
+            if s.generation % LOG_INTERVAL == 0 and s.generation >= STEADY_STATE_MIN_GEN:
+                snapshots_by_gen[s.generation] = {
+                    "k_out": list(s.k_out), "k_self": list(s.k_self), "payoff": list(s.payoffs),
+                    "opp_k_self": list(s.opponent_mean_k_self), "opp_k_out": list(s.opponent_mean_k_out),
+                }
         next_gen = chunk_end
         n_chunks_this_call += 1
 
@@ -502,9 +534,12 @@ def write_individual_csv_gz(path: Path, rows: List[IndividualRow]) -> None:
 
 def write_phase_recording_gz(path: Path, phase_frames: dict) -> None:
     """Pickled+gzipped (not CSV): phase_frames is {generation: {"frames":
-    [(phase_idx, positions, moved), ...], "k_out": [...], "k_self":
-    [...]}}. Local-only, same as the raw individual log -- this is
-    presentation material, not analysis input."""
+    [(phase_idx, positions, moved, payoff_so_far), ...], "k_out": [...],
+    "k_self": [...]}}. payoff_so_far is the per-agent running per-round
+    payoff this generation as of that phase (NaN for an agent with no
+    duels yet) -- the same value `_mean_neighbor_payoff` scores scent
+    candidates with. Local-only, same as the raw individual log -- this
+    is presentation material, not analysis input."""
     with gzip.open(path, "wb") as f:
         pickle.dump(phase_frames, f)
 
@@ -615,10 +650,16 @@ def parse_args():
     p.add_argument("--no-push", action="store_true")
     p.add_argument("--pilot", action="store_true", help="3 seeds, 1000 gens, chunk-size 250, no push")
     p.add_argument("--out-suffix", type=str, default="")
+    p.add_argument("--out-root", type=str, default=None,
+                   help="override the experiment root directory (default: "
+                        f"{EXPERIMENT_ROOT}); use a path outside the production tree "
+                        "(e.g. for phase/presentation recording) so it can never collide "
+                        "with or overwrite production seed files")
     p.add_argument("--record-phases-seed", type=int, default=None,
                    help="if set, record every phase (not just per-generation) for this one seed")
     p.add_argument("--record-phases-gens", type=str, default=None,
-                   help="generation range 'lo-hi' (inclusive) to phase-record, e.g. '0-19'; "
+                   help="generation range(s) 'lo-hi' (inclusive) to phase-record, comma-separated "
+                        "for more than one, e.g. '0-19' or '0-19,4980-4999'; "
                         "required if --record-phases-seed is set")
     p.add_argument("--consider-move-prob", type=float, default=None,
                    help="q: 'rarely moves' gate -- each phase, each agent only even considers "
@@ -630,6 +671,12 @@ def parse_args():
                         "final-generation genotype, same format as "
                         "run_coupling_markov_pilot.py's probe census) once a seed reaches "
                         "--generations, before its checkpoint is deleted")
+    p.add_argument("--individual-log-interval", type=int, default=LOG_INTERVAL,
+                   help=f"write a full-population row to the individual log every this many "
+                        f"generations (default {LOG_INTERVAL}, matching production); pass 1 for a "
+                        "dense every-generation log (e.g. for a presentation recording run) -- "
+                        "independent of seed_summary's steady-state snapshot cadence, which is "
+                        "unaffected by this flag")
     return p.parse_args()
 
 
@@ -642,6 +689,11 @@ def main():
         print("ERROR: --record-phases-seed requires --record-phases-gens", file=sys.stderr)
         sys.exit(1)
     record_phases_gens = parse_gen_range(args.record_phases_gens)
+    try:
+        experiment_root = resolve_experiment_root(args.out_root)
+    except ValueError as e:
+        print(f"ERROR: {e}", file=sys.stderr)
+        sys.exit(1)
 
     model_params = dict(PARAMS)
     model_params["grid_width"] = args.grid_width
@@ -654,13 +706,13 @@ def main():
         seeds = list(range(min(3, args.n_seeds)) if args.n_seeds != len(SEEDS) else range(3))
         generations = args.generations if args.generations != GENERATIONS else 1000
         chunk_size = 250
-        out_root = out_root_for(args.movement, suffix="_pilot" + args.out_suffix)
+        out_root = out_root_for(args.movement, suffix="_pilot" + args.out_suffix, experiment_root=experiment_root)
         do_push = False
     else:
         seeds = list(range(args.n_seeds))
         generations = args.generations
         chunk_size = args.chunk_size
-        out_root = out_root_for(args.movement, suffix=args.out_suffix)
+        out_root = out_root_for(args.movement, suffix=args.out_suffix, experiment_root=experiment_root)
         do_push = not args.no_push
 
     push_checkpoints = do_push and args.push_checkpoints
@@ -725,7 +777,7 @@ def main():
                     run_one_seed_chunked, seed, generations, chunk_size, str(out_root),
                     args.movement, args.p_move, model_params,
                     args.record_phases_seed, record_phases_gens,
-                    args.consider_move_prob, args.export_final_census,
+                    args.consider_move_prob, args.export_final_census, args.individual_log_interval,
                 ): seed
                 for seed in pending
             }

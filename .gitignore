@@ -15,10 +15,16 @@ scripts/output/**/*_checkpoint.pkl
 scripts/output/**/.run.lock
 scripts/output/scent_spatial_sweep_n1000/**/*_individual_log.csv.gz
 scripts/output/scent_spatial_sweep_n1000/**/*_phase_recording.pkl.gz
+scripts/output/scent_spatial_sweep_n1000_phase_recording/
 venv/
 .venv/
 logs/
 scripts/output/**/*_checkpoint.pkl.tmp
+scripts/output/**/*_probe_age_*_census.csv.gz
+scripts/output/**/*_probe_age_*_moves.csv.gz
+scripts/output/markov_sweep_pilot_smoke/
+scripts/output/**/_age_cache_*/
+scripts/output/*_gradual_reprobe/
 scripts/output/coupling_markov_*/*_census.csv.gz
 scripts/output/coupling_markov_*/*_moves.csv.gz
 scripts/output/coupling_markov_*/*_recovery.csv.gz

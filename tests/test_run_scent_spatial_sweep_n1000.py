@@ -4,6 +4,7 @@ import sys
 from pathlib import Path
 
 import numpy as np
+import pytest
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 spec = importlib.util.spec_from_file_location(
@@ -18,6 +19,11 @@ def test_parse_gen_range():
     assert mod.parse_gen_range(None) is None
     assert mod.parse_gen_range("0-19") == set(range(0, 20))
     assert mod.parse_gen_range("5-5") == {5}
+
+
+def test_parse_gen_range_multiple_comma_separated():
+    assert mod.parse_gen_range("0-19,4980-4999") == set(range(0, 20)) | set(range(4980, 5000))
+    assert mod.parse_gen_range("1-1,3-3,5-5") == {1, 3, 5}
 
 
 def _fake_snapshot(n, rng):
@@ -82,6 +88,88 @@ def test_atomic_pickle_dump_replaces_and_leaves_no_tmp(tmp_path):
     with open(path, "rb") as f:
         assert pickle.load(f)["next_generation"] == 500
     assert [p.name for p in tmp_path.iterdir()] == ["seed_0_checkpoint.pkl"]
+
+
+def test_out_root_for_respects_experiment_root_override():
+    custom = Path("/tmp/not-production/scent_spatial_sweep_n1000_phase_recording")
+    out = mod.out_root_for("none", experiment_root=custom)
+    assert str(out).startswith(str(custom))
+    assert mod.EXPERIMENT_ROOT not in out.parents and out != mod.EXPERIMENT_ROOT
+
+
+def test_resolve_experiment_root_defaults_to_production():
+    assert mod.resolve_experiment_root(None) == mod.EXPERIMENT_ROOT
+    assert mod.resolve_experiment_root("") == mod.EXPERIMENT_ROOT
+
+
+def test_resolve_experiment_root_accepts_a_different_directory():
+    custom = "scripts/output/scent_spatial_sweep_n1000_phase_recording"
+    out = mod.resolve_experiment_root(custom)
+    assert out == Path(custom)
+    assert out.resolve() != mod.EXPERIMENT_ROOT.resolve()
+
+
+def test_resolve_experiment_root_rejects_the_production_root_itself():
+    with pytest.raises(ValueError):
+        mod.resolve_experiment_root(str(mod.EXPERIMENT_ROOT))
+    with pytest.raises(ValueError):
+        mod.resolve_experiment_root(str(mod.EXPERIMENT_ROOT) + "/")
+
+
+def _small_model_params(**overrides):
+    params = dict(
+        population_size=20, rounds_per_duel=10, point_mutation_rate=0.05,
+        duplication_rate=0.02, split_rate=0.02, max_memory_depth=8, min_memory_depth=0,
+        k_mutation_std=0.05, noise_std=0.05, grid_width=6, grid_height=6, n_phases=2,
+        tau=1.0, radius=1,
+    )
+    params.update(overrides)
+    return params
+
+
+def test_run_one_seed_chunked_default_interval_matches_log_interval(tmp_path):
+    seed, agg_rows, individual_rows, summary, phase_frames, elapsed, n_chunks, gens = mod.run_one_seed_chunked(
+        seed=0, generations=5, chunk_size=5, out_root_str=str(tmp_path),
+        movement="none", p_move=None, model_params=_small_model_params(),
+        record_phases_seed=None, record_phases_gens=None,
+    )
+    # default individual_log_interval == LOG_INTERVAL (100): with only 5
+    # generations, only gen 0 is ever a multiple of it
+    gens_logged = sorted({r[0] for r in individual_rows})
+    assert gens_logged == [0]
+
+
+def test_run_one_seed_chunked_dense_individual_log_interval(tmp_path):
+    seed, agg_rows, individual_rows, summary, phase_frames, elapsed, n_chunks, gens = mod.run_one_seed_chunked(
+        seed=0, generations=5, chunk_size=5, out_root_str=str(tmp_path),
+        movement="none", p_move=None, model_params=_small_model_params(),
+        record_phases_seed=None, record_phases_gens=None, individual_log_interval=1,
+    )
+    gens_logged = sorted({r[0] for r in individual_rows})
+    assert gens_logged == [0, 1, 2, 3, 4]
+    # every generation's full population is present
+    for g in gens_logged:
+        assert len({r[1] for r in individual_rows if r[0] == g}) == 20  # population_size
+
+
+def test_individual_log_interval_never_changes_seed_summary():
+    """A dense individual log must not change seed_summary.csv -- that
+    always follows the fixed LOG_INTERVAL/STEADY_STATE_MIN_GEN cadence,
+    independent of --individual-log-interval."""
+    kwargs = dict(
+        seed=1, generations=5, chunk_size=5,
+        movement="none", p_move=None, model_params=_small_model_params(),
+        record_phases_seed=None, record_phases_gens=None,
+    )
+    import tempfile
+    with tempfile.TemporaryDirectory() as d1, tempfile.TemporaryDirectory() as d2:
+        r_sparse = mod.run_one_seed_chunked(out_root_str=d1, individual_log_interval=100, **kwargs)
+        r_dense = mod.run_one_seed_chunked(out_root_str=d2, individual_log_interval=1, **kwargs)
+        summary_sparse, summary_dense = r_sparse[3], r_dense[3]
+        assert summary_sparse.keys() == summary_dense.keys()
+        for k in summary_sparse:
+            a, b = summary_sparse[k], summary_dense[k]
+            assert a == b or (isinstance(a, float) and math.isnan(a) and math.isnan(b))
 
 
 def test_scratch_branch_is_per_condition():
