@@ -7,7 +7,9 @@ abstract: >-
   two-component coupling strength (K_self, K_out) as an evolving trait on top
   of Lindgren's (1991) memory-evolution model, examined through the Markov
   structure (move-transition network) of the evolved strategies and compared
-  against human attachment-style groups.
+  against human attachment-style groups. Includes an extension comparing
+  round-robin, ring, and 2D scent-movement spatial structures using the same
+  3-move Markov network metrics.
 authors:
   - family-names: Annen
     given-names: Yasumasa

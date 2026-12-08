@@ -18,6 +18,7 @@ from evopersonality_abm.k_model_probe import (
     k_recovery_time_vs_genome,
     run_k_selfplay_duel,
     run_k_vs_fixed_duel,
+    write_genotype_census,
 )
 
 
@@ -193,3 +194,26 @@ def test_k_recovery_time_vs_genome_is_deterministic_given_the_same_rng_seed():
     a = k_recovery_time_vs_genome(g1, g2, random.Random(3), free_rounds=20)
     b = k_recovery_time_vs_genome(g1, g2, random.Random(3), free_rounds=20)
     assert a == b
+
+
+def test_write_genotype_census_round_trips_table_and_k_values(tmp_path):
+    import csv
+    import gzip
+
+    rng = random.Random(0)
+    genomes = [random_genome(1, rng) for _ in range(10)]
+    census = census_genomes(genomes)
+    path = tmp_path / "census.csv.gz"
+    write_genotype_census(path, census)
+
+    with gzip.open(path, "rt", newline="") as f:
+        rows = list(csv.DictReader(f))
+
+    assert sum(int(r["frequency"]) for r in rows) == len(genomes)
+    for (key, freq, rep), row in zip(census, rows):
+        assert int(row["memory_depth"]) == rep.table.memory_depth
+        assert int(row["frequency"]) == freq
+        assert [int(x) for x in row["table"].split(",")] == list(rep.table.table)
+        assert [int(x) for x in row["prehistory"].split(",")] == list(rep.table.prehistory)
+        assert float(row["k_out"]) == rep.k_out
+        assert float(row["k_self"]) == rep.k_self

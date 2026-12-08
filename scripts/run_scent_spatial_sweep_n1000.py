@@ -68,6 +68,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT))
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
 
+from evopersonality_abm.k_model_probe import census_genomes, write_genotype_census
 from evopersonality_abm.scent_spatial import run_coupled_evolution_scent
 from git_serial import BackgroundGitWorker
 from git_serial import commit_and_push as _serial_commit_and_push
@@ -145,6 +146,10 @@ def phase_recording_path_for(out_root, seed):
 
 def checkpoint_path_for(out_root, seed):
     return out_root / f"seed_{seed}_checkpoint.pkl"
+
+
+def final_census_path_for(out_root, seed):
+    return out_root / f"seed_{seed}_final_census.csv.gz"
 
 
 def lock_path_for(out_root: Path) -> Path:
@@ -369,6 +374,7 @@ def run_one_seed_chunked(
     movement: str, p_move: Optional[float], model_params: dict,
     record_phases_seed: Optional[int], record_phases_gens: Optional[set],
     consider_move_prob: Optional[float] = None,
+    export_final_census: bool = False,
     individual_log_interval: int = LOG_INTERVAL,
 ):
     """individual_log_interval: write a full-population row to the
@@ -481,6 +487,11 @@ def run_one_seed_chunked(
                 "phase_frames": phase_frames,
             },
         )
+
+    if export_final_census:
+        census_path = final_census_path_for(Path(out_root_str), seed)
+        census_path.parent.mkdir(parents=True, exist_ok=True)
+        write_genotype_census(census_path, census_genomes(genomes))
 
     elapsed = time.time() - t0
     gens_this_call = next_gen - gens_at_call_start
@@ -654,6 +665,12 @@ def parse_args():
                    help="q: 'rarely moves' gate -- each phase, each agent only even considers "
                         "moving with probability q (M1-low/M2-low); omit for the ordinary "
                         "every-phase-considers M0/M1/M2 conditions")
+    p.add_argument("--export-final-census", action="store_true",
+                   help="write seed_{seed}_final_census.csv.gz (genotype_id, memory_depth, "
+                        "frequency, table, prehistory, k_out, k_self -- one row per distinct "
+                        "final-generation genotype, same format as "
+                        "run_coupling_markov_pilot.py's probe census) once a seed reaches "
+                        "--generations, before its checkpoint is deleted")
     p.add_argument("--individual-log-interval", type=int, default=LOG_INTERVAL,
                    help=f"write a full-population row to the individual log every this many "
                         f"generations (default {LOG_INTERVAL}, matching production); pass 1 for a "
@@ -719,10 +736,13 @@ def main():
             metadata_msg = f"Scent-spatial N=1000 sweep ({label}, {machine_tag()}): run metadata"
             git_worker.submit(lambda: commit_and_push([metadata_path], metadata_msg))
 
-        pending = [
-            s for s in seeds
-            if not (agg_path_for(out_root, s).exists() and summary_path_for(out_root, s).exists())
-        ]
+        def is_done(s):
+            done = agg_path_for(out_root, s).exists() and summary_path_for(out_root, s).exists()
+            if args.export_final_census:
+                done = done and final_census_path_for(out_root, s).exists()
+            return done
+
+        pending = [s for s in seeds if not is_done(s)]
         already_done = len(seeds) - len(pending)
         n_with_checkpoint = sum(1 for s in pending if checkpoint_path_for(out_root, s).exists())
         print(f"{already_done}/{len(seeds)} seeds already fully done", flush=True)
@@ -757,7 +777,7 @@ def main():
                     run_one_seed_chunked, seed, generations, chunk_size, str(out_root),
                     args.movement, args.p_move, model_params,
                     args.record_phases_seed, record_phases_gens,
-                    args.consider_move_prob, args.individual_log_interval,
+                    args.consider_move_prob, args.export_final_census, args.individual_log_interval,
                 ): seed
                 for seed in pending
             }
