@@ -16,9 +16,8 @@ authors:
     affiliation: Sapporo University of Health Sciences
 repository-code: "https://github.com/dpforest610/EvoPersonality_ABM"
 license: MIT
-# version / date-released: fill in at the first tagged public release.
-version: "0.1.0"  # TODO: update to the actual release tag
-date-released: "2026-11-16"  # TODO: update to the actual release date
+version: "1.0.1"
+date-released: "2026-12-09"
 doi: "10.5281/zenodo.25004265"  # concept DOI (resolves to the latest version); v1.0.1's own DOI is 10.5281/zenodo.25004266
 references:
   - type: data
@@ -29,6 +28,14 @@ references:
         affiliation: Sapporo University of Health Sciences
     doi: "10.5281/zenodo.24271141"
     notes: "Preregistration document in this repository: docs/PREREGISTRATION_k_model_markov.md"
+  - type: data
+    title: "Preregistration: spatial-model 3-move Markov network comparison"
+    authors:
+      - family-names: Annen
+        given-names: Yasumasa
+        affiliation: Sapporo University of Health Sciences
+    doi: "10.5281/zenodo.24994733"
+    notes: "Preregistration document in this repository: docs/SPATIAL_NETWORK_PREDICTIONS.md"
 preferred-citation:
   type: conference-paper  # TODO: change to `article` once journal details are known
   title: "TODO: paper/talk title (HBES2026)"
