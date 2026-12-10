@@ -54,6 +54,7 @@ from evopersonality_abm.spatial import run_coupled_evolution_opponent_count
 
 OUT_ROOT = Path("scripts/output/local_placement_sweep")
 SHUFFLE_OUT_ROOT = Path("scripts/output/local_placement_sweep_shuffle_replay")
+LOCAL_COMPETITION_OUT_ROOT = Path("scripts/output/local_placement_sweep_local_competition")
 K_VALUES = [8, 4, 16, 32]  # priority order, matches existing shuffle-condition k's
 SEEDS = list(range(50))
 GENERATIONS = 5000
@@ -167,7 +168,7 @@ def allow_sleep_windows() -> None:
         ctypes.windll.kernel32.SetThreadExecutionState(_ES_CONTINUOUS)
 
 
-def run_one_seed_chunked(k: int, seed: int, generations: int, chunk_size: int, out_root_str: str, placement: str = "local", export_final_census: bool = False):
+def run_one_seed_chunked(k: int, seed: int, generations: int, chunk_size: int, out_root_str: str, placement: str = "local", export_final_census: bool = False, competition: str = "global"):
     out_root = Path(out_root_str)
     ckpt_path = checkpoint_path_for(out_root, k, seed)
 
@@ -196,7 +197,7 @@ def run_one_seed_chunked(k: int, seed: int, generations: int, chunk_size: int, o
         chunk_end = min(next_gen + chunk_size, generations)
         chunk_stats, genomes, rng_state, rng_ring_state, parent_of = run_coupled_evolution_opponent_count(
             seed=seed, k=k, generations=chunk_end, start_generation=next_gen,
-            placement=placement,
+            placement=placement, competition=competition,
             initial_genomes=genomes, rng_state=rng_state, rng_ring_state=rng_ring_state,
             parent_of_state=parent_of, track_parent_state=True,
             return_state=True, **PARAMS,
@@ -428,18 +429,31 @@ def parse_args():
                         "final-generation genotype, same format as "
                         "run_coupling_markov_pilot.py's probe census) once a seed reaches "
                         "--generations, before its checkpoint is deleted")
+    p.add_argument("--competition", choices=["global", "local"], default="global",
+                   help="global (default) is the existing, unchanged behavior (next-generation "
+                        "parents drawn from the whole population). local "
+                        "(docs/DECISION_local_competition.md) restricts each seat's parent draw "
+                        "to that seat's own m+1-candidate pool (itself + its k ring-neighbors) -- "
+                        "requires --placement local, writes to a separate output directory")
     return p.parse_args()
 
 
 def main():
     args = parse_args()
 
+    if args.competition == "local" and args.placement != "local":
+        print("ERROR: --competition local requires --placement local", file=sys.stderr)
+        sys.exit(1)
+
     if args.pilot:
         k_values = [8]
         seeds = list(range(10))
         generations = 1000
         chunk_size = 250
-        suffix = "_pilot" if args.placement == "local" else "_pilot_shuffle"
+        if args.competition == "local":
+            suffix = "_pilot_local_competition"
+        else:
+            suffix = "_pilot" if args.placement == "local" else "_pilot_shuffle"
         out_root = Path(str(OUT_ROOT) + suffix)
         do_push = False
     else:
@@ -453,7 +467,12 @@ def main():
         # sweep didn't record -- opponent identity, cooperation, etc.) kept
         # apart from both the local-placement data and the original
         # precision-sweep CSVs (different schema) it's meant to reproduce.
-        out_root = OUT_ROOT if args.placement == "local" else SHUFFLE_OUT_ROOT
+        # --competition local (docs/DECISION_local_competition.md) is a
+        # third, separate condition again, kept apart from both.
+        if args.competition == "local":
+            out_root = LOCAL_COMPETITION_OUT_ROOT
+        else:
+            out_root = OUT_ROOT if args.placement == "local" else SHUFFLE_OUT_ROOT
         do_push = not args.no_push
 
     push_checkpoints = do_push and args.push_checkpoints
@@ -493,7 +512,7 @@ def main():
         last_status_push = time.time()
         with ProcessPoolExecutor(max_workers=args.workers) as executor:
             futures = {
-                executor.submit(run_one_seed_chunked, k, seed, generations, chunk_size, str(out_root), args.placement, args.export_final_census): (k, seed)
+                executor.submit(run_one_seed_chunked, k, seed, generations, chunk_size, str(out_root), args.placement, args.export_final_census, args.competition): (k, seed)
                 for k, seed in pending
             }
             while futures:

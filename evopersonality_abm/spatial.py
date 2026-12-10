@@ -504,6 +504,31 @@ def fixed_ring_duel_edges(population_size: int, k: int) -> List[Tuple[int, int]]
     return list(edges)
 
 
+def local_competition_candidate_pools(population_size: int, k: int) -> List[List[int]]:
+    """For `competition="local"` (docs/DECISION_local_competition.md):
+    pool[i] = [i] + i's k fixed-ring neighbors (the SAME neighbor
+    offsets as fixed_ring_duel_edges, so "who you duel" and "who
+    competes for your seat" use one consistent neighborhood) -- m+1
+    candidates per seat, including the seat's own current occupant (see
+    the decision record for why m+1 rather than m). Only meaningful
+    with placement="local" (array index = lineage-persistent ring
+    position); requires even k (same restriction as
+    fixed_ring_duel_edges, needed here for the candidate-set symmetry
+    the expected-offspring fitness calculation in the analysis script
+    relies on)."""
+    if k < 1 or k > population_size - 1:
+        raise ValueError(f"k={k} must be in [1, {population_size - 1}]")
+    if k % 2 == 1 and k != population_size - 1:
+        raise NotImplementedError(
+            f"local_competition_candidate_pools only supports odd k when k == population_size - 1 "
+            f"(complete graph); k={k} is not exactly k-regular with this construction"
+        )
+    half_before = k // 2
+    half_after = k - half_before
+    offsets = list(range(1, half_after + 1)) + list(range(-half_before, 0))
+    return [[i] + [(i + offset) % population_size for offset in offsets] for i in range(population_size)]
+
+
 def local_placement_order(parent_indices: Sequence[int], population_size: int) -> List[int]:
     """Returns a permutation `order` of selection-slot indices such that
     offspring sharing the same parent end up ring-adjacent ("blocks"),
@@ -572,6 +597,7 @@ def run_coupled_evolution_opponent_count(
     seed: Optional[int] = None,
     k: int = 8,
     placement: str = "shuffle",
+    competition: str = "global",
     start_generation: int = 0,
     initial_genomes=None,
     rng_state=None,
@@ -620,6 +646,16 @@ def run_coupled_evolution_opponent_count(
     "shuffle" but is never drawn from when placement="local", so its
     state does not advance in that mode.
 
+    competition="global" (default, unchanged behavior): next-generation
+    parents are drawn once from the whole population (as above).
+    competition="local" (docs/DECISION_local_competition.md; requires
+    placement="local"): each seat i instead draws its own parent from a
+    pool of m+1 candidates (seat i's current occupant plus its k
+    fixed-ring neighbors -- see local_competition_candidate_pools),
+    testing whether a Taylor (1992)-style local reproductive cap (absent
+    under competition="global") changes the local-placement K_out
+    effect.
+
     Both placement modes return LocalPlacementGenerationStats (a
     CoupledGenerationStats subclass) with four extra fields computed
     identically for both modes -- cooperation_rate, k_out_assortativity/
@@ -647,6 +683,11 @@ def run_coupled_evolution_opponent_count(
     """
     if placement not in ("shuffle", "local"):
         raise ValueError(f"placement must be 'shuffle' or 'local', got {placement!r}")
+    if competition not in ("global", "local"):
+        raise ValueError(f"competition must be 'global' or 'local', got {competition!r}")
+    if competition == "local" and placement != "local":
+        raise ValueError("competition='local' requires placement='local' (no stable ring "
+                          "position to compete over otherwise)")
 
     if rng_state is not None and rng_ring_state is not None:
         rng = random.Random()
@@ -665,6 +706,8 @@ def run_coupled_evolution_opponent_count(
     parent_of: List[Optional[int]] = (
         list(parent_of_state) if parent_of_state is not None else [None] * population_size
     )
+
+    candidate_pools = local_competition_candidate_pools(population_size, k) if competition == "local" else None
 
     stats: List[LocalPlacementGenerationStats] = []
     for gen in range(start_generation, generations):
@@ -720,7 +763,13 @@ def run_coupled_evolution_opponent_count(
             )
         )
 
-        parent_indices = list(rng.choices(range(population_size), weights=payoffs, k=population_size))
+        if competition == "global":
+            parent_indices = list(rng.choices(range(population_size), weights=payoffs, k=population_size))
+        else:
+            parent_indices = [
+                rng.choices(pool, weights=[payoffs[c] for c in pool], k=1)[0]
+                for pool in candidate_pools
+            ]
         selected_genomes = [genomes[idx] for idx in parent_indices]
         mutated_genomes = [
             mutate_genome(
@@ -736,9 +785,15 @@ def run_coupled_evolution_opponent_count(
             for g in selected_genomes
         ]
 
-        order = list(range(population_size)) if placement == "shuffle" else local_placement_order(
-            parent_indices, population_size
-        )
+        if competition == "local":
+            # parent_indices[i] is already seat i's parent (drawn from seat i's own
+            # candidate pool), so the offspring at selection-slot i belongs at seat i
+            # directly -- local_placement_order's parent-block grouping does not apply.
+            order = list(range(population_size))
+        else:
+            order = list(range(population_size)) if placement == "shuffle" else local_placement_order(
+                parent_indices, population_size
+            )
         genomes = [mutated_genomes[slot] for slot in order]
         parent_of = [parent_indices[slot] for slot in order]
 

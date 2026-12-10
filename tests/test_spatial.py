@@ -8,6 +8,7 @@ from evopersonality_abm.spatial import (
     _mean_neighbor_payoff,
     _softmax_sample,
     fixed_ring_duel_edges,
+    local_competition_candidate_pools,
     local_placement_order,
     place_on_grid,
     ring_duel_edges,
@@ -473,3 +474,105 @@ def test_opponent_count_shuffle_still_matches_golden_reference_with_context_fiel
         assert len(s.opponent_mean_k_out) == 6
         assert len(s.opponent_mean_k_self) == 6
         assert all(v == v for v in s.opponent_mean_k_out)  # no NaNs
+
+
+# ------------------------------------------------------------------ competition="local" (docs/DECISION_local_competition.md)
+
+def test_local_competition_candidate_pools_has_m_plus_1_candidates_each():
+    pools = local_competition_candidate_pools(population_size=20, k=6)
+    assert len(pools) == 20
+    for i, pool in enumerate(pools):
+        assert len(pool) == 7  # m+1
+        assert len(set(pool)) == 7  # no duplicates
+        assert i in pool  # seat's own occupant is a candidate
+
+
+def test_local_competition_candidate_pools_matches_fixed_ring_duel_edges_neighbors():
+    # pool[i] minus {i} must be exactly i's fixed_ring_duel_edges neighbors
+    population_size, k = 20, 6
+    pools = local_competition_candidate_pools(population_size, k)
+    edges = fixed_ring_duel_edges(population_size, k)
+    neighbors_of = {i: set() for i in range(population_size)}
+    for a, b in edges:
+        neighbors_of[a].add(b)
+        neighbors_of[b].add(a)
+    for i in range(population_size):
+        assert set(pools[i]) - {i} == neighbors_of[i]
+
+
+def test_local_competition_candidate_pools_is_symmetric():
+    """j is in pool[i] iff i is in pool[j] -- the property
+    docs/DECISION_local_competition.md relies on for the expected-
+    offspring fitness definition (even k only; the decision record
+    notes this requires even k)."""
+    population_size, k = 16, 8
+    pools = local_competition_candidate_pools(population_size, k)
+    for i in range(population_size):
+        for j in pools[i]:
+            assert i in pools[j]
+
+
+def test_competition_invalid_value_raises():
+    with pytest.raises(ValueError, match="competition"):
+        run_coupled_evolution_opponent_count(
+            population_size=10, generations=1, k=4, seed=0, placement="local", competition="nonsense",
+        )
+
+
+def test_competition_local_requires_placement_local():
+    with pytest.raises(ValueError, match="placement"):
+        run_coupled_evolution_opponent_count(
+            population_size=10, generations=1, k=4, seed=0, placement="shuffle", competition="local",
+        )
+
+
+def test_competition_default_matches_explicit_global():
+    kwargs = dict(population_size=12, generations=5, rounds_per_duel=4, k=4, seed=11, placement="local")
+    default_stats = run_coupled_evolution_opponent_count(**kwargs)
+    explicit_stats = run_coupled_evolution_opponent_count(competition="global", **kwargs)
+    assert _stats_to_comparable(default_stats) == _stats_to_comparable(explicit_stats)
+
+
+def test_competition_local_every_seats_parent_comes_from_its_own_pool():
+    population_size, k = 14, 4
+    stats, _genomes, _rng, _rng_ring, parent_of = run_coupled_evolution_opponent_count(
+        population_size=population_size, generations=3, rounds_per_duel=4, k=k, seed=5,
+        placement="local", competition="local", track_parent_state=True, return_state=True,
+    )
+    pools = local_competition_candidate_pools(population_size, k)
+    assert len(stats) == 3
+    assert len(parent_of) == population_size
+    for seat, parent in enumerate(parent_of):
+        assert parent in pools[seat]
+
+
+def test_competition_local_is_deterministic_given_same_seed():
+    kwargs = dict(population_size=14, generations=6, rounds_per_duel=4, k=4, seed=9,
+                   placement="local", competition="local")
+    a = run_coupled_evolution_opponent_count(**kwargs)
+    b = run_coupled_evolution_opponent_count(**kwargs)
+    assert _stats_to_comparable(a) == _stats_to_comparable(b)
+
+
+def test_competition_local_chunked_resume_is_bit_identical():
+    common_kwargs = dict(population_size=14, rounds_per_duel=4, k=4, seed=42,
+                          placement="local", competition="local")
+
+    uninterrupted = run_coupled_evolution_opponent_count(generations=20, **common_kwargs)
+
+    first_half, genomes, rng_state, rng_ring_state, parent_of = run_coupled_evolution_opponent_count(
+        generations=10, return_state=True, track_parent_state=True, **common_kwargs
+    )
+    second_half = run_coupled_evolution_opponent_count(
+        generations=20,
+        start_generation=10,
+        initial_genomes=genomes,
+        rng_state=rng_state,
+        rng_ring_state=rng_ring_state,
+        parent_of_state=parent_of,
+        **common_kwargs,
+    )
+    resumed = first_half + second_half
+
+    assert len(uninterrupted) == len(resumed) == 20
+    assert _stats_to_comparable(uninterrupted) == _stats_to_comparable(resumed)
