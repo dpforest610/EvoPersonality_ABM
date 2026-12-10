@@ -24,7 +24,9 @@
 - プレプリント: <!-- TODO: PsyArXiv等のURLを決まり次第記入 -->
 - 事前登録(Kモデル・Markov構造の確証的分析): `docs/PREREGISTRATION_k_model_markov.md`
   (Zenodo DOI: [10.5281/zenodo.24271141](https://doi.org/10.5281/zenodo.24271141))
-- データ・コードのアーカイブ(Zenodo DOI): 10.5281/zenodo.TODO <!-- TODO: 登録後に正式な番号に差し替え -->
+- データ・コードのアーカイブ(Zenodo DOI、全版を指すDOI・版が上がっても
+  最新に解決される): [10.5281/zenodo.25004265](https://doi.org/10.5281/zenodo.25004265)
+  (v1.0.1固有のDOI: [10.5281/zenodo.25004266](https://doi.org/10.5281/zenodo.25004266))
 
 ## 発表資料
 
