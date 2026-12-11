@@ -1,0 +1,11 @@
+{
+  "updated_at": "2026-12-10T14:45:11+00:00",
+  "generations_per_seed": 5000,
+  "by_k": {
+    "8": {
+      "done": 50,
+      "total": 50,
+      "in_progress": []
+    }
+  }
+}
