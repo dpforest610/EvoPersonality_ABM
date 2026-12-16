@@ -91,6 +91,15 @@ TFT_REFERENCE_LABEL = "TFT相手(参考)"
 ACADEMIC_TITLE_LABEL = {"SELF": "仲間(SELF)", "POP": "同じ集団(POP)", "WSLS": "WSLS", "TFT": "TFT"}
 ACADEMIC_BAND_CAPTION = "帯はseedをまたいだブートストラップの95%範囲"
 
+# English labels (fig4 = opponent="SELF"), per docs/ paper-figure translation glossary
+ACADEMIC_LEGEND_LABEL_EN = {"depthHigh": "deep memory", "depthMid": "moderate", "depthLow": "shallow"}
+TFT_REFERENCE_LABEL_EN = "TFT (reference)"
+ACADEMIC_TITLE_LABEL_EN = {"SELF": "peers (SELF)", "POP": "same population (POP)", "WSLS": "WSLS", "TFT": "TFT"}
+ACADEMIC_BAND_CAPTION_EN = "Bands are the 95% seed-bootstrap range"
+ACADEMIC_XLABEL_EN = "generation"
+ACADEMIC_YLABEL_EN = "proportion recovering to harmony-harmony-harmony within 20 moves"
+ACADEMIC_TITLE_TEMPLATE_EN = "Recovery from the bottom: {opponent} partner"
+
 HIRAGINO_CANDIDATES = ["Hiragino Sans", "Hiragino Kaku Gothic ProN", "Hiragino Kaku Gothic Pro"]
 
 
@@ -283,6 +292,9 @@ def plot_academic_figure(
     rng: random.Random,
     out_path: Path,
     show_tft_reference: bool = True,
+    lang: str = "ja",
+    dpi: int = 130,
+    font_family: Optional[str] = None,
 ) -> None:
     """Section 6.5/6.6: recovered rate (not never_recovered_rate) by depth
     group for `opponent`, each line with a shaded seed-bootstrap 95%
@@ -290,7 +302,16 @@ def plot_academic_figure(
     WSLS are each shown against it. show_tft_reference=False (used for
     opponent="TFT" itself, see main()) omits that reference line, since
     TFT has no natural baseline of its own in this dataset. Legend
-    wording and order exactly as requested."""
+    wording and order exactly as requested. lang="en" switches every
+    label to the English paper-figure glossary (fig4 = opponent="SELF")
+    without changing any computed value."""
+    if font_family is not None:
+        matplotlib.rcParams["font.family"] = font_family
+    legend_label = ACADEMIC_LEGEND_LABEL if lang == "ja" else ACADEMIC_LEGEND_LABEL_EN
+    tft_reference_label = TFT_REFERENCE_LABEL if lang == "ja" else TFT_REFERENCE_LABEL_EN
+    title_label = ACADEMIC_TITLE_LABEL if lang == "ja" else ACADEMIC_TITLE_LABEL_EN
+    band_caption = ACADEMIC_BAND_CAPTION if lang == "ja" else ACADEMIC_BAND_CAPTION_EN
+
     fig, ax = plt.subplots(figsize=(9, 5))
 
     ages = sorted(by_depth[opponent])
@@ -303,7 +324,7 @@ def plot_academic_figure(
             los.append(lo)
             his.append(hi)
         ax.fill_between(ages, los, his, color=GROUP_COLOR[g], alpha=0.15, linewidth=0)
-        ax.plot(ages, points, label=ACADEMIC_LEGEND_LABEL[g], color=GROUP_COLOR[g], linewidth=2)
+        ax.plot(ages, points, label=legend_label[g], color=GROUP_COLOR[g], linewidth=2)
 
     draw_tft_reference = show_tft_reference and opponent != "TFT"  # never plot TFT against itself
     if draw_tft_reference:
@@ -316,22 +337,27 @@ def plot_academic_figure(
             tft_los.append(lo)
             tft_his.append(hi)
         ax.fill_between(tft_ages, tft_los, tft_his, color="gray", alpha=0.12, linewidth=0)
-        ax.plot(tft_ages, tft_points, label=TFT_REFERENCE_LABEL, color="gray", alpha=0.5, linewidth=1.5, linestyle="--")
+        ax.plot(tft_ages, tft_points, label=tft_reference_label, color="gray", alpha=0.5, linewidth=1.5, linestyle="--")
 
-    ax.set_xlabel("世代")
-    ax.set_ylabel("20回のうちに和和和へ戻れた割合")
-    ax.set_title(f"底からの回復:{ACADEMIC_TITLE_LABEL[opponent]}相手")
+    if lang == "ja":
+        ax.set_xlabel("世代")
+        ax.set_ylabel("20回のうちに和和和へ戻れた割合")
+        ax.set_title(f"底からの回復:{title_label[opponent]}相手")
+    else:
+        ax.set_xlabel(ACADEMIC_XLABEL_EN)
+        ax.set_ylabel(ACADEMIC_YLABEL_EN)
+        ax.set_title(ACADEMIC_TITLE_TEMPLATE_EN.format(opponent=title_label[opponent]))
     ax.set_ylim(0, 1.0)
     handles, labels = ax.get_legend_handles_labels()
-    label_order = [ACADEMIC_LEGEND_LABEL[g] for g in ACADEMIC_LEGEND_ORDER]
+    label_order = [legend_label[g] for g in ACADEMIC_LEGEND_ORDER]
     if draw_tft_reference:
-        label_order = label_order + [TFT_REFERENCE_LABEL]
+        label_order = label_order + [tft_reference_label]
     ordered = sorted(zip(handles, labels), key=lambda hl: label_order.index(hl[1]))
     ax.legend([h for h, _ in ordered], [l for _, l in ordered], loc="upper left", fontsize=9)
     ax.grid(alpha=0.2)
     fig.tight_layout(rect=(0, 0.04, 1, 1))
-    fig.text(0.5, 0.01, ACADEMIC_BAND_CAPTION, ha="center", fontsize=8, color="gray")
-    fig.savefig(out_path, dpi=130)
+    fig.text(0.5, 0.01, band_caption, ha="center", fontsize=8, color="gray")
+    fig.savefig(out_path, dpi=dpi, bbox_inches=("tight" if lang == "en" else None))
     print(f"wrote {out_path}", flush=True)
 
 
@@ -344,6 +370,9 @@ def main():
     p.add_argument("--n-boot", type=int, default=2000, help="seed-bootstrap draws, matching this project's established confirmatory-analysis convention")
     p.add_argument("--boot-seed", type=str, default="markov_selfplay_recovery_by_depth_bootstrap_v1")
     p.add_argument("--out-dir", type=str, default="scripts/output/figures")
+    p.add_argument("--english-out-dir", type=str, default="docs/figures_en",
+                    help="also write fig04_en.png/.pdf (300 dpi, DejaVu Sans) for opponent=SELF, "
+                         "alongside the existing Japanese figures (unchanged)")
     args = p.parse_args()
 
     by_depth = load_by_depth(Path(args.by_depth_csv))
@@ -363,6 +392,18 @@ def main():
             opponent, by_depth, per_seed, tft_per_seed_pooled, pooled, args.n_boot, rng,
             out_dir / f"markov_selfplay_recovery_rate_by_depth_academic_{opponent}.png",
             show_tft_reference=(opponent != "TFT"),
+        )
+
+    # English fig4 (opponent=SELF): a separate, independently-seeded rng so
+    # this extra call never perturbs the JA loop's shared draw sequence above.
+    english_out_dir = Path(args.english_out_dir)
+    english_out_dir.mkdir(parents=True, exist_ok=True)
+    for ext in ("png", "pdf"):
+        en_rng = random.Random(args.boot_seed)  # reseed each time so png/pdf get identical bootstrap draws
+        plot_academic_figure(
+            "SELF", by_depth, per_seed, tft_per_seed_pooled, pooled, args.n_boot, en_rng,
+            english_out_dir / f"fig04_en.{ext}",
+            show_tft_reference=True, lang="en", dpi=300, font_family="DejaVu Sans",
         )
 
 

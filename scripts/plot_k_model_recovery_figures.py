@@ -77,7 +77,10 @@ TYPES = ["K_Secure", "K_Dismissing", "K_Preoccupied", "K_Fearful"]
 # as black here since literal white is invisible against a white figure
 # background; the others keep their original color.
 TYPE_LABEL_JA = {"K_Secure": "K-安定型", "K_Dismissing": "K-拒絶型", "K_Preoccupied": "K-とらわれ型", "K_Fearful": "K-恐れ型"}
+TYPE_LABEL_EN = {"K_Secure": "K-Secure", "K_Dismissing": "K-Dismissing", "K_Preoccupied": "K-Preoccupied", "K_Fearful": "K-Fearful"}
 TYPE_COLOR = {"K_Secure": "black", "K_Dismissing": "tab:blue", "K_Preoccupied": "tab:green", "K_Fearful": "magenta"}
+
+CAVEAT_TEXT_EN = "Types are a forced median split; the population is a single continuous cloud"
 
 HIRAGINO_CANDIDATES = ["Hiragino Sans", "Hiragino Kaku Gothic ProN", "Hiragino Kaku Gothic Pro"]
 
@@ -163,7 +166,11 @@ def build_figure_a_data(data_dir: Path, seeds: List[int], ages: List[int], thres
     return points, bands
 
 
-def plot_figure_a(ages: List[int], points, bands, out_path: Path) -> None:
+def plot_figure_a(ages: List[int], points, bands, out_path: Path, lang: str = "ja", dpi: int = 130, font_family: Optional[str] = None) -> None:
+    if font_family is not None:
+        matplotlib.rcParams["font.family"] = font_family
+    type_label = TYPE_LABEL_JA if lang == "ja" else TYPE_LABEL_EN
+
     fig, ax = plt.subplots(figsize=(9, 5))
     for type_name in TYPES:
         ys = [v for v in points[type_name] if v is not None]
@@ -172,18 +179,27 @@ def plot_figure_a(ages: List[int], points, bands, out_path: Path) -> None:
         his = [b[1] for b, v in zip(bands[type_name], points[type_name]) if v is not None and b[1] is not None]
         if los and his:
             ax.fill_between(xs, los, his, color=TYPE_COLOR[type_name], alpha=0.15, linewidth=0)
-        ax.plot(xs, ys, label=TYPE_LABEL_JA[type_name], color=TYPE_COLOR[type_name], linewidth=2)
+        ax.plot(xs, ys, label=type_label[type_name], color=TYPE_COLOR[type_name], linewidth=2)
 
-    ax.set_xlabel("世代")
-    ax.set_ylabel("20回のうちに和和和へ戻れた割合")
-    ax.set_title("底からの回復:仲間(SELF)相手、類型ごと")
+    if lang == "ja":
+        ax.set_xlabel("世代")
+        ax.set_ylabel("20回のうちに和和和へ戻れた割合")
+        ax.set_title("底からの回復:仲間(SELF)相手、類型ごと")
+        band_caption = "帯はseedをまたいだブートストラップの95%範囲"
+        caveat = CAVEAT_TEXT
+    else:
+        ax.set_xlabel("generation")
+        ax.set_ylabel("proportion recovering to harmony-harmony-harmony within 20 moves")
+        ax.set_title("Recovery from the bottom: peers (SELF) partner, by type")
+        band_caption = "Bands are the 95% seed-bootstrap range"
+        caveat = CAVEAT_TEXT_EN
     ax.set_ylim(0, 1.0)
     ax.legend(loc="upper left", fontsize=9)
     ax.grid(alpha=0.2)
     fig.tight_layout(rect=(0, 0.06, 1, 1))
-    fig.text(0.5, 0.025, "帯はseedをまたいだブートストラップの95%範囲", ha="center", fontsize=8, color="gray")
-    fig.text(0.5, 0.005, CAVEAT_TEXT, ha="center", fontsize=8, color="gray")
-    fig.savefig(out_path, dpi=130)
+    fig.text(0.5, 0.025, band_caption, ha="center", fontsize=8, color="gray")
+    fig.text(0.5, 0.005, caveat, ha="center", fontsize=8, color="gray")
+    fig.savefig(out_path, dpi=dpi, bbox_inches=("tight" if lang == "en" else None))
     print(f"wrote {out_path}", flush=True)
 
 
@@ -226,9 +242,15 @@ def build_figure_b_data(data_dir: Path, seeds: List[int], ages: List[int], thres
     return bars, bands
 
 
-def plot_figure_b(bars, bands, out_path: Path) -> None:
+def plot_figure_b(bars, bands, out_path: Path, lang: str = "ja", dpi: int = 130, font_family: Optional[str] = None) -> None:
+    if font_family is not None:
+        matplotlib.rcParams["font.family"] = font_family
+    type_label = TYPE_LABEL_JA if lang == "ja" else TYPE_LABEL_EN
     strata = confirmatory_mod.HC_STRATA
-    strata_label = {"depthLow": "浅い\n(0〜2)", "depthMid": "中くらい\n(3)", "depthHigh": "深い\n(4以上)"}
+    strata_label = (
+        {"depthLow": "浅い\n(0〜2)", "depthMid": "中くらい\n(3)", "depthHigh": "深い\n(4以上)"} if lang == "ja"
+        else {"depthLow": "shallow\n(0-2)", "depthMid": "moderate\n(3)", "depthHigh": "deep\n(4+)"}
+    )
     fig, ax = plt.subplots(figsize=(7, 5))
     x = range(len(strata))
     width = 0.35
@@ -242,19 +264,27 @@ def plot_figure_b(bars, bands, out_path: Path) -> None:
         err_lo = [e[0] for e in errs]
         err_hi = [e[1] for e in errs]
         positions = [xi + offset * width / 2 for xi in x]
-        ax.bar(positions, heights, width=width, label=TYPE_LABEL_JA[type_name], color=TYPE_COLOR[type_name], alpha=0.85, yerr=[err_lo, err_hi], capsize=4)
+        ax.bar(positions, heights, width=width, label=type_label[type_name], color=TYPE_COLOR[type_name], alpha=0.85, yerr=[err_lo, err_hi], capsize=4)
 
     ax.set_xticks(list(x))
     ax.set_xticklabels([strata_label[s] for s in strata])
-    ax.set_ylabel("20回のうちに和和和へ戻れた割合(gen 1000〜5000平均)")
-    ax.set_title("底からの回復:記憶の深さの層ごと(K-安定型 vs K-恐れ型、SELF相手)")
+    if lang == "ja":
+        ax.set_ylabel("20回のうちに和和和へ戻れた割合(gen 1000〜5000平均)")
+        ax.set_title("底からの回復:記憶の深さの層ごと(K-安定型 vs K-恐れ型、SELF相手)")
+        err_caption = "誤差線はseedをまたいだブートストラップの95%範囲"
+        caveat = CAVEAT_TEXT
+    else:
+        ax.set_ylabel("proportion recovering to harmony-harmony-harmony\nwithin 20 moves (gen 1000-5000 average)")
+        ax.set_title("Recovery from the bottom: by memory-depth layer\n(K-Secure vs K-Fearful, SELF partner)")
+        err_caption = "Error bars are the 95% seed-bootstrap range"
+        caveat = CAVEAT_TEXT_EN
     ax.set_ylim(0, 1.0)
     ax.legend(loc="upper left", fontsize=9)
     ax.grid(alpha=0.2, axis="y")
     fig.tight_layout(rect=(0, 0.06, 1, 1))
-    fig.text(0.5, 0.025, "誤差線はseedをまたいだブートストラップの95%範囲", ha="center", fontsize=8, color="gray")
-    fig.text(0.5, 0.005, CAVEAT_TEXT, ha="center", fontsize=8, color="gray")
-    fig.savefig(out_path, dpi=130)
+    fig.text(0.5, 0.025, err_caption, ha="center", fontsize=8, color="gray")
+    fig.text(0.5, 0.005, caveat, ha="center", fontsize=8, color="gray")
+    fig.savefig(out_path, dpi=dpi, bbox_inches=("tight" if lang == "en" else None))
     print(f"wrote {out_path}", flush=True)
 
 
@@ -269,6 +299,9 @@ def main():
     p.add_argument("--n-bootstrap-seed", type=int, default=2000)
     p.add_argument("--master-seed", type=str, default="k_model_recovery_figures_v1")
     p.add_argument("--out-dir", type=str, required=True)
+    p.add_argument("--english-out-dir", type=str, default="docs/figures_en",
+                    help="also write fig03_en.png/.pdf (figure A) and fig02_en.png/.pdf (figure B) "
+                         "at 300 dpi / DejaVu Sans, alongside the existing Japanese figures (unchanged)")
     args = p.parse_args()
 
     data_dir = Path(args.data_dir)
@@ -290,6 +323,12 @@ def main():
 
     bars, bands_b = build_figure_b_data(data_dir, seeds, ages, threshold_kout, threshold_kself, args.n_bootstrap_seed, args.master_seed)
     plot_figure_b(bars, bands_b, out_dir / "k_model_recovery_rate_by_depth_stratum_SELF.png")
+
+    english_out_dir = Path(args.english_out_dir)
+    english_out_dir.mkdir(parents=True, exist_ok=True)
+    for ext in ("png", "pdf"):
+        plot_figure_a(ages, points, bands_a, english_out_dir / f"fig03_en.{ext}", lang="en", dpi=300, font_family="DejaVu Sans")
+        plot_figure_b(bars, bands_b, english_out_dir / f"fig02_en.{ext}", lang="en", dpi=300, font_family="DejaVu Sans")
 
 
 if __name__ == "__main__":
