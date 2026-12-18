@@ -189,8 +189,8 @@ def plot_figure_a(ages: List[int], points, bands, out_path: Path, lang: str = "j
         caveat = CAVEAT_TEXT
     else:
         ax.set_xlabel("generation")
-        ax.set_ylabel("proportion recovering to harmony-harmony-harmony within 20 moves")
-        ax.set_title("Recovery from the bottom: peers (SELF) partner, by type")
+        ax.set_ylabel("proportion reaching RRR within 20 moves after PPP")
+        ax.set_title("Recovery from PPP: peers (SELF) partner, by type")
         band_caption = "Bands are the 95% seed-bootstrap range"
         caveat = CAVEAT_TEXT_EN
     ax.set_ylim(0, 1.0)
@@ -274,8 +274,8 @@ def plot_figure_b(bars, bands, out_path: Path, lang: str = "ja", dpi: int = 130,
         err_caption = "誤差線はseedをまたいだブートストラップの95%範囲"
         caveat = CAVEAT_TEXT
     else:
-        ax.set_ylabel("proportion recovering to harmony-harmony-harmony\nwithin 20 moves (gen 1000-5000 average)")
-        ax.set_title("Recovery from the bottom: by memory-depth layer\n(K-Secure vs K-Fearful, SELF partner)")
+        ax.set_ylabel("proportion reaching RRR within 20 moves after PPP\n(gen 1000-5000 average)")
+        ax.set_title("Recovery from PPP: by memory-depth layer\n(K-Secure vs K-Fearful, SELF partner)")
         err_caption = "Error bars are the 95% seed-bootstrap range"
         caveat = CAVEAT_TEXT_EN
     ax.set_ylim(0, 1.0)

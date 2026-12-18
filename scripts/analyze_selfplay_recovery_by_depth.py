@@ -97,8 +97,8 @@ TFT_REFERENCE_LABEL_EN = "TFT (reference)"
 ACADEMIC_TITLE_LABEL_EN = {"SELF": "peers (SELF)", "POP": "same population (POP)", "WSLS": "WSLS", "TFT": "TFT"}
 ACADEMIC_BAND_CAPTION_EN = "Bands are the 95% seed-bootstrap range"
 ACADEMIC_XLABEL_EN = "generation"
-ACADEMIC_YLABEL_EN = "proportion recovering to harmony-harmony-harmony within 20 moves"
-ACADEMIC_TITLE_TEMPLATE_EN = "Recovery from the bottom: {opponent} partner"
+ACADEMIC_YLABEL_EN = "proportion reaching RRR within 20 moves after PPP"
+ACADEMIC_TITLE_TEMPLATE_EN = "Recovery from PPP: {opponent} partner"
 
 HIRAGINO_CANDIDATES = ["Hiragino Sans", "Hiragino Kaku Gothic ProN", "Hiragino Kaku Gothic Pro"]
 
