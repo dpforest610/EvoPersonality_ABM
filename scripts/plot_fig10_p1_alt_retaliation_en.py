@@ -22,7 +22,7 @@ LOCAL_COLOR = "#2a78d6"
 
 PANELS = [
     ("alt_count", "Number of alternations (20 rounds)"),
-    ("retaliation", "Retaliation rate\n(defect immediately after a Fearful move)"),
+    ("retaliation", "Retaliation rate\n(defection right after being exploited, i.e., after S)"),
 ]
 
 
