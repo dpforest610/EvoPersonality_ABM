@@ -125,6 +125,7 @@ def test_main_writes_both_figures(tmp_path):
         "--window-start", str(ages[0]), "--window-end", str(ages[-1]),
         "--n-bootstrap-seed", "5",
         "--out-dir", str(out_dir),
+        "--english-out-dir", str(tmp_path / "figures_en"),
     ]
     try:
         mod.main()
