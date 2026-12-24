@@ -37,13 +37,13 @@ references:
     doi: "10.5281/zenodo.24994733"
     notes: "Preregistration document in this repository: docs/SPATIAL_NETWORK_PREDICTIONS.md"
 preferred-citation:
-  type: conference-paper  # TODO: change to `article` once journal details are known
-  title: "TODO: paper/talk title (HBES2026)"
+  type: article
+  title: "Do the Four Quadrants of Attachment Emerge from Evolution? A Two-Component Coupling Model of the Iterated Prisoner's Dilemma with Spatial Structure"
   authors:
     - family-names: Annen
       given-names: Yasumasa
       affiliation: Sapporo University of Health Sciences
   year: 2026
-  conference:
-    name: "Human Behavior and Evolution Society (HBES) 2026"
-  # doi: "10.xxxx/TODO"  # TODO: fill in once the paper/preprint DOI is assigned
+  doi: "10.5281/zenodo.25591114"  # concept DOI (resolves to the latest version); v1's own DOI is 10.5281/zenodo.25591115
+  url: "https://doi.org/10.5281/zenodo.25591114"
+  notes: "Preprint, Zenodo."
