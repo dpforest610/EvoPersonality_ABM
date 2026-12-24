@@ -20,8 +20,12 @@
 
 ## 論文・事前登録
 
-- 論文: <!-- TODO: 投稿誌・DOIが決まり次第記入 -->
-- プレプリント: <!-- TODO: PsyArXiv等のURLを決まり次第記入 -->
+- 論文(プレプリント): Annen, Y. (2026). Do the Four Quadrants of Attachment
+  Emerge from Evolution? A Two-Component Coupling Model of the Iterated
+  Prisoner's Dilemma with Spatial Structure [Preprint]. Zenodo.
+  [https://doi.org/10.5281/zenodo.25591114](https://doi.org/10.5281/zenodo.25591114)
+  (全版を指すDOI・版が上がっても最新に解決される。v1固有のDOI:
+  [10.5281/zenodo.25591115](https://doi.org/10.5281/zenodo.25591115))
 - 事前登録(Kモデル・Markov構造の確証的分析): `docs/PREREGISTRATION_k_model_markov.md`
   (Zenodo DOI: [10.5281/zenodo.24271141](https://doi.org/10.5281/zenodo.24271141))
 - データ・コードのアーカイブ(Zenodo DOI、全版を指すDOI・版が上がっても
