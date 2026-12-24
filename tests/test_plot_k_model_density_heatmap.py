@@ -110,6 +110,7 @@ def test_main_writes_png(tmp_path):
         "--data-dir", str(data_dir), "--seeds", "4", "--seed-offset", "0",
         "--min-generation", "1000", "--bins", "10",
         "--out-path", str(out_path),
+        "--english-out-dir", str(tmp_path / "out_en"),
     ]
     try:
         mod.main()

@@ -46,7 +46,7 @@ import importlib.util
 import statistics
 import sys
 from pathlib import Path
-from typing import List, Tuple
+from typing import List, Optional, Tuple
 
 import matplotlib
 
@@ -65,8 +65,40 @@ sys.modules["compute_k_model_type_thresholds"] = thresh_mod
 _thresh_spec.loader.exec_module(thresh_mod)
 
 CAVEAT_TEXT = "中央値で無理やり分けた型であり、集団は連続した一つの雲"
+CAVEAT_TEXT_EN = "Types are a forced median split; the population is a single continuous cloud"
+
+LABELS_JA = dict(
+    colorbar="個体数(端に張り付いた個体を除く)",
+    quadrant_fear="K-恐れ型\n(低K_self・低K_out)",
+    quadrant_preoccupied="K-とらわれ型\n(低K_self・高K_out)",
+    quadrant_dismissing="K-拒絶型\n(高K_self・低K_out)",
+    quadrant_secure="K-安定型\n(高K_self・高K_out)",
+    xlabel="K_self(中央値 {v:.3f}で点線)",
+    ylabel="K_out(中央値 {v:.3f}で点線)",
+    mode_label="最頻値(内側のマスで最も密度が高い場所): K_self={kself:.3f}, K_out={kout:.3f}(赤星)",
+    hist_count="度数",
+    suptitle="Kモデル個体密度:K_self × K_out平面(n={n}、内側n={n_inner})",
+    boundary_label="端に張り付いた個体{pct:.1f}%(変異を0〜1に切り詰めたため)",
+    caveat=CAVEAT_TEXT,
+)
+
+LABELS_EN = dict(
+    colorbar="Count (excluding boundary-pinned individuals)",
+    quadrant_fear="K-Fearful\n(low K_self, low K_out)",
+    quadrant_preoccupied="K-Preoccupied\n(low K_self, high K_out)",
+    quadrant_dismissing="K-Dismissing\n(high K_self, low K_out)",
+    quadrant_secure="K-Secure\n(high K_self, high K_out)",
+    xlabel="K_self (dashed line at median {v:.3f})",
+    ylabel="K_out (dashed line at median {v:.3f})",
+    mode_label="Mode (densest interior bin): K_self={kself:.3f}, K_out={kout:.3f} (red star)",
+    hist_count="Count",
+    suptitle="K-model individual density: K_self x K_out plane (n={n}, inner n={n_inner})",
+    boundary_label="Boundary-pinned individuals: {pct:.1f}% (mutation clipped to [0,1])",
+    caveat=CAVEAT_TEXT_EN,
+)
 
 HIRAGINO_CANDIDATES = ["Hiragino Sans", "Hiragino Kaku Gothic ProN", "Hiragino Kaku Gothic Pro"]
+ENGLISH_FONT_CANDIDATES = ["DejaVu Sans"]
 
 
 def select_japanese_font(available_family_names: set) -> Tuple[str, bool]:
@@ -123,7 +155,9 @@ def find_mode_bin(counts: np.ndarray, xedges: np.ndarray, yedges: np.ndarray) ->
     return mode_x, mode_y
 
 
-def plot_density_heatmap(values: List[Tuple[float, float]], bins: int, out_path: Path) -> None:
+def plot_density_heatmap(values: List[Tuple[float, float]], bins: int, out_path: Path, labels: dict = LABELS_JA, dpi: int = 140, font_family: Optional[str] = None) -> None:
+    if font_family is not None:
+        matplotlib.rcParams["font.family"] = font_family
     k_out_all = np.array([v[0] for v in values])
     k_self_all = np.array([v[1] for v in values])
     # Median split thresholds: computed from the FULL pooled data (same
@@ -149,7 +183,7 @@ def plot_density_heatmap(values: List[Tuple[float, float]], bins: int, out_path:
 
     counts, xedges, yedges, image = ax_main.hist2d(k_self, k_out, bins=bins, range=[[0, 1], [0, 1]], cmap="viridis")
     cbar = fig.colorbar(image, cax=cax)
-    cbar.set_label("個体数(端に張り付いた個体を除く)")
+    cbar.set_label(labels["colorbar"])
 
     mode_kself, mode_kout = find_mode_bin(counts, xedges, yedges)
 
@@ -158,17 +192,17 @@ def plot_density_heatmap(values: List[Tuple[float, float]], bins: int, out_path:
     ax_main.plot(mode_kself, mode_kout, marker="*", markersize=16, markerfacecolor="red", markeredgecolor="white", markeredgewidth=0.8, linestyle="none", zorder=5)
 
     label_kwargs = dict(fontsize=9, color="white", ha="center", va="center")
-    ax_main.text(threshold_kself / 2, threshold_kout / 2, "K-恐れ型\n(低K_self・低K_out)", **label_kwargs)
-    ax_main.text(threshold_kself / 2, (threshold_kout + 1) / 2, "K-とらわれ型\n(低K_self・高K_out)", **label_kwargs)
-    ax_main.text((threshold_kself + 1) / 2, threshold_kout / 2, "K-拒絶型\n(高K_self・低K_out)", **label_kwargs)
-    ax_main.text((threshold_kself + 1) / 2, (threshold_kout + 1) / 2, "K-安定型\n(高K_self・高K_out)", **label_kwargs)
+    ax_main.text(threshold_kself / 2, threshold_kout / 2, labels["quadrant_fear"], **label_kwargs)
+    ax_main.text(threshold_kself / 2, (threshold_kout + 1) / 2, labels["quadrant_preoccupied"], **label_kwargs)
+    ax_main.text((threshold_kself + 1) / 2, threshold_kout / 2, labels["quadrant_dismissing"], **label_kwargs)
+    ax_main.text((threshold_kself + 1) / 2, (threshold_kout + 1) / 2, labels["quadrant_secure"], **label_kwargs)
 
-    ax_main.set_xlabel(f"K_self(中央値 {threshold_kself:.3f}で点線)")
-    ax_main.set_ylabel(f"K_out(中央値 {threshold_kout:.3f}で点線)")
+    ax_main.set_xlabel(labels["xlabel"].format(v=threshold_kself))
+    ax_main.set_ylabel(labels["ylabel"].format(v=threshold_kout))
     ax_main.set_xlim(0, 1)
     ax_main.set_ylim(0, 1)
 
-    mode_label = f"最頻値(内側のマスで最も密度が高い場所): K_self={mode_kself:.3f}, K_out={mode_kout:.3f}(赤星)"
+    mode_label = labels["mode_label"].format(kself=mode_kself, kout=mode_kout)
     ax_main.text(0.02, 0.02, mode_label, transform=ax_main.transAxes, fontsize=7.5, color="white", ha="left", va="bottom")
 
     # Marginal histograms -- same interior-only (boundary-excluded) data
@@ -179,21 +213,21 @@ def plot_density_heatmap(values: List[Tuple[float, float]], bins: int, out_path:
     ax_histx.set_xlim(0, 1)
     ax_histx.axvline(threshold_kself, color="gray", linestyle="--", linewidth=1.0)
     ax_histx.tick_params(axis="x", labelbottom=False)
-    ax_histx.set_ylabel("度数")
+    ax_histx.set_ylabel(labels["hist_count"])
 
     ax_histy.hist(k_out, bins=hist_bins, orientation="horizontal", color="#3b528b")
     ax_histy.set_ylim(0, 1)
     ax_histy.axhline(threshold_kout, color="gray", linestyle="--", linewidth=1.0)
     ax_histy.tick_params(axis="y", labelleft=False)
-    ax_histy.set_xlabel("度数")
+    ax_histy.set_xlabel(labels["hist_count"])
 
-    fig.suptitle(f"Kモデル個体密度:K_self × K_out平面(n={len(values)}、内側n={len(interior)})", y=0.98)
+    fig.suptitle(labels["suptitle"].format(n=len(values), n_inner=len(interior)), y=0.98)
 
     fig.subplots_adjust(left=0.1, right=0.92, top=0.93, bottom=0.11)
-    boundary_label = f"端に張り付いた個体{boundary_pct:.1f}%(変異を0〜1に切り詰めたため)"
+    boundary_label = labels["boundary_label"].format(pct=boundary_pct)
     fig.text(0.5, 0.03, boundary_label, ha="center", fontsize=8.5, color="black")
-    fig.text(0.5, 0.012, CAVEAT_TEXT, ha="center", fontsize=8, color="gray")
-    fig.savefig(out_path, dpi=140)
+    fig.text(0.5, 0.012, labels["caveat"], ha="center", fontsize=8, color="gray")
+    fig.savefig(out_path, dpi=dpi)
     print(f"wrote {out_path}", flush=True)
     print(
         f"boundary_pct={boundary_pct:.3f}% mode_kself={mode_kself:.4f} mode_kout={mode_kout:.4f} "
@@ -211,6 +245,9 @@ def main():
     p.add_argument("--max-generation", type=int, default=10**9, help="large default = no upper bound (pool every age >= --min-generation)")
     p.add_argument("--bins", type=int, default=60)
     p.add_argument("--out-path", type=str, required=True)
+    p.add_argument("--english-out-dir", type=str, default="docs/figures_en",
+                    help="also write an English-labeled fig01_en.png/.pdf (300 dpi, DejaVu Sans) here, "
+                         "alongside the Japanese --out-path figure (unchanged)")
     args = p.parse_args()
 
     data_dir = Path(args.data_dir)
@@ -223,7 +260,15 @@ def main():
 
     out_path = Path(args.out_path)
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    plot_density_heatmap(values, args.bins, out_path)
+    plot_density_heatmap(values, args.bins, out_path, labels=LABELS_JA, dpi=140, font_family=_FONT_FAMILY)
+
+    english_out_dir = Path(args.english_out_dir)
+    english_out_dir.mkdir(parents=True, exist_ok=True)
+    for ext in ("png", "pdf"):
+        plot_density_heatmap(
+            values, args.bins, english_out_dir / f"fig01_en.{ext}",
+            labels=LABELS_EN, dpi=300, font_family="DejaVu Sans",
+        )
 
 
 if __name__ == "__main__":
